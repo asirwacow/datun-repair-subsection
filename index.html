@@ -3417,7 +3417,7 @@ var polygonCoords = [
 
 
     ],
-		// 市政府新光三越
+		// 市政府&新光三越
     [
   [24.165728732914566, 120.64359616692691],
 [24.162527502523254, 120.64946521868221],
@@ -4702,7 +4702,7 @@ var polygonAlerts = [
 '澄清',
 '敬德',
 '秀泰',
-'市政府新光三越',
+'市政府&新光三越',
 '市議會',
 '歌劇院',
 '世貿',
@@ -11404,6 +11404,41 @@ function clearDataOms(){
     document.getElementById("omsSearch").value = "";
 }
 
+</script>
+<script>
+(function() {
+    // 定義自動尋找並點擊「確定」按鈕的函式
+    function autoDismissGoogleMapsError() {
+        // 尋找 Google 地圖錯誤彈窗中的按鈕 (通常帶有 dismissButton 類別，或文字為「確定」)
+        const buttons = document.querySelectorAll('button.dismissButton, button');
+        
+        for (let btn of buttons) {
+            // 確認按鈕文字是「確定」或「OK」，且位於 Google 錯誤提示框內
+            const text = btn.innerText.trim();
+            if (btn.classList.contains('dismissButton') || 
+               ((text === '確定' || text === 'OK') && btn.closest('.gm-err-container, [role="dialog"]'))) {
+                btn.click();
+                console.log('已自動關閉 Google 地圖提示視窗');
+                return true;
+            }
+        }
+        return false;
+    }
+
+    // 建立監聽器，只要網頁上有新元素被 Google API 動態加入，就立刻檢查並點擊
+    const observer = new MutationObserver(function(mutations) {
+        autoDismissGoogleMapsError();
+    });
+
+    // 開始監聽整個網頁的結構變化
+    observer.observe(document.body, {
+        childList: true,
+        subtree: true
+    });
+
+    // 網頁剛載入時也先執行一次檢查
+    window.addEventListener('load', autoDismissGoogleMapsError);
+})();
 </script>
 
 
