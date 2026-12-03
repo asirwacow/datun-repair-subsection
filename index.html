@@ -9979,26 +9979,29 @@ if(!omsMode){
 
     setTimeout(function(){
 
-        document.getElementById(
-            'addressSearchInput'
-        ).value=addr;
+    document.getElementById(
+        'addressSearchInput'
+    ).value = addr;
 
-        document.getElementById(
-            'txtAddressSearch'
-        ).value=addr;
+    document.getElementById(
+        'txtAddressSearch'
+    ).value = addr;
 
-        document.getElementById(
-            'reverseAddress'
-        ).value=addr;
+    document.getElementById(
+        'reverseAddress'
+    ).value = addr;
 
-        document.getElementById(
-            'accidentAddressSearch'
-        ).value=addr;
+    // 先清空 Data 地址
+    document.getElementById(
+        'accidentAddressSearch'
+    ).value = '';
 
-        txtTPC.value=tpc;
+    txtTPC.value = tpc;
 
-    },1000);
+    // 再以 OMS 重新搜尋一次
+    searchCombined();
 
+},1000);
 
     }
 }
@@ -10012,11 +10015,8 @@ document.getElementById(
 ).style.display='none';
 
 setTimeout(function(){
-
     omsMode = false;
-
 },2000);
-
 "
 
 onpaste="setTimeout(searchOms,50)"
