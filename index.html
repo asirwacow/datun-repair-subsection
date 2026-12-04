@@ -8063,6 +8063,131 @@ font-family:Consolas, Arial;
 
 </head>
 
+<!-- 1. 開啟網頁時的資料夾載入詢問彈窗 -->
+<div id="autoLoadModal" style="position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.6); z-index:9999; display:flex; align-items:center; justify-content:center;">
+  <div style="background:#fff; padding:24px; border-radius:8px; max-width:420px; width:90%; text-align:center; box-shadow:0 4px 12px rgba(0,0,0,0.3); font-family:sans-serif;">
+    <h3 style="margin-top:0; color:#333;">自動載入資料庫檔案</h3>
+    <p style="color:#555; line-height:1.5; font-size:15px;">
+      是否要選擇包含 <b>user.csv</b>、<b>data.csv</b> 與 <b>NDCIS.csv</b> 的資料夾，並自動載入至對應區塊？
+    </p>
+    <div style="margin-top:20px; display:flex; gap:12px; justify-content:center;">
+      <button id="btnConfirmFolder" type="button" style="padding:10px 20px; background:#007bff; color:#fff; border:none; border-radius:5px; cursor:pointer; font-size:15px; font-weight:bold;">
+        確認並選擇資料夾
+      </button>
+      <button id="btnCancelFolder" type="button" style="padding:10px 16px; background:#e0e0e0; color:#333; border:none; border-radius:5px; cursor:pointer; font-size:15px;">
+        取消 (2s)
+      </button>
+    </div>
+  </div>
+</div>
+
+<!-- 2. 自動載入邏輯（供開啟彈窗與「全載入」按鈕共用） -->
+<script>
+async function triggerFolderAutoLoad() {
+  const modal = document.getElementById('autoLoadModal');
+  try {
+    if (!window.showDirectoryPicker) {
+      alert('您的瀏覽器不支援直接選擇資料夾，請手動逐一載入 CSV 檔案。');
+      if (modal) modal.style.display = 'none';
+      return;
+    }
+
+    const dirHandle = await window.showDirectoryPicker();
+    if (modal) modal.style.display = 'none';
+
+    const fileInputs = document.querySelectorAll('input[type="file"]');
+    const targetMap = {
+      'user.csv': fileInputs[0],
+      'data.csv': fileInputs[1],
+      'ndcis.csv': fileInputs[2]
+    };
+
+    let loadedFiles = [];
+
+    for await (const entry of dirHandle.values()) {
+      if (entry.kind === 'file') {
+        const lowerName = entry.name.toLowerCase();
+        const targetInput = targetMap[lowerName];
+
+        if (targetInput) {
+          const file = await entry.getFile();
+          const dataTransfer = new DataTransfer();
+          dataTransfer.items.add(file);
+          targetInput.files = dataTransfer.files;
+
+          targetInput.dispatchEvent(new Event('change', { bubbles: true }));
+          loadedFiles.push(entry.name);
+        }
+      }
+    }
+
+    if (loadedFiles.length === 0) {
+      alert('在選取的資料夾中找不到 user.csv、data.csv 或 NDCIS.csv。');
+    } else {
+      console.log('已自動載入：', loadedFiles.join(', '));
+    }
+
+  } catch (err) {
+    if (err.name !== 'AbortError') {
+      console.error('載入資料夾發生錯誤:', err);
+      alert('載入資料夾失敗：' + err.message);
+    }
+    if (modal) modal.style.display = 'none';
+  }
+}
+
+window.addEventListener('DOMContentLoaded', () => {
+  const modal = document.getElementById('autoLoadModal');
+  const btnConfirm = document.getElementById('btnConfirmFolder');
+  const btnCancel = document.getElementById('btnCancelFolder');
+
+  // 確保開啟網頁時彈窗預設顯示
+  if (modal) {
+    modal.style.display = 'flex';
+  }
+
+  // 設定 2 秒自動取消倒數
+  let secondsLeft = 2;
+  const countdownInterval = setInterval(() => {
+    secondsLeft--;
+    if (btnCancel && secondsLeft > 0) {
+      btnCancel.textContent = `取消 (${secondsLeft}s)`;
+    }
+  }, 1000);
+
+  const autoCancelTimer = setTimeout(() => {
+    clearInterval(countdownInterval);
+    if (modal && modal.style.display !== 'none') {
+      modal.style.display = 'none';
+    }
+  }, 2000);
+
+  // 清除計時器的共用函式
+  function stopAutoCancel() {
+    clearTimeout(autoCancelTimer);
+    clearInterval(countdownInterval);
+  }
+
+  if (btnCancel) {
+    btnCancel.addEventListener('click', () => {
+      stopAutoCancel();
+      modal.style.display = 'none';
+    });
+  }
+
+  if (btnConfirm) {
+    btnConfirm.addEventListener('click', () => {
+      stopAutoCancel();
+      triggerFolderAutoLoad();
+    });
+  }
+});
+</script>
+
+
+
+
+
 <body onload="
 queryByGPS(
 '120.63703672914981,24.136606023248927',
@@ -8597,6 +8722,14 @@ display:flex;
 justify-content:center;
 transform:translateX(70px);
 ">
+
+<!-- 在原本「全清空」按鈕的左邊加入「全載入」按鈕 -->
+<button id="btnManualLoadAll" type="button" onclick="triggerFolderAutoLoad()" style="padding:6px 14px; background:#28a745; color:#fff; border:none; border-radius:4px; cursor:pointer; font-size:14px; font-weight:bold; margin-right:8px;">
+  全載入
+</button>
+
+
+
 <button
 style="
 background:#d9534f;
@@ -10017,6 +10150,7 @@ document.getElementById(
 setTimeout(function(){
     omsMode = false;
 },2000);
+
 "
 
 onpaste="setTimeout(searchOms,50)"
@@ -11168,19 +11302,39 @@ function shareToLine(){
     var lng = arr[0].trim();
     var lat = arr[1].trim();
 
-    var msg =
-        "定位位置\n" +
-        "圖號座標：" + tpc + "\n" +
+         // 1. 取得 memoContainer 黃色框內的文字
+    var memoEl = document.getElementById("memoContainer");
+    var memoText = "";
+    if (memoEl) {
+        var innerField = memoEl.querySelector("textarea, input");
+        if (innerField) {
+            memoText = innerField.value.trim();
+        } else {
+            memoText = (memoEl.value !== undefined ? memoEl.value : memoEl.innerText).trim();
+        }
+    }
+
+    // 2. 組合分享訊息（將備註放在圖號座標前面）
+    var msg = "";
+
+    if (memoText !== "") {
+        msg += "派工：\n" + memoText;
+    }
+
+    msg +=
+        "\n圖號座標：" + tpc + "\n" +
         "地址：" + reverseAddress.value + "\n" +
         "Google地圖\n" +
         "https://maps.google.com/?q=" +
         lat + "," + lng;
 
-    window.open(
+window.open(
         "https://line.me/R/msg/text/?"
         + encodeURIComponent(msg),
         "_blank"
     );
+
+
 }
 
 
