@@ -845,6 +845,7 @@ var map, nowMarker,
     accidentLayer = null;
 
 var redCircles = [];
+var batchSelectedLine = -1;
 
 var TIcon;
 var bIcon;
@@ -927,6 +928,7 @@ function updateStreetView(lat,lng){
 function updateRedCircleList(){
 
     var html = "";
+    var batchText = "";
 
     var start =
         Math.max(
@@ -935,19 +937,30 @@ function updateRedCircleList(){
         );
 
     for(var i=start;i<redCircles.length;i++){
+html +=
+    (i+1) +
+    ". " +
+    redCircles[i].tpc +
+    "\n";
 
-     html +=
-    String(i+1).padStart(3," ") +
+      batchText +=
+    (i+1) +
     ". " +
     redCircles[i].tpc +
     "\n";
     }
 
     if(html===""){
-        html="尚未新增紅圈";
+
+        html = "尚無紅圈標記";
+        batchText = "";
     }
 
-    document.getElementById("redCircleList").innerHTML = html;
+    document.getElementById(
+        "redCircleList"
+    ).innerHTML = html;
+
+ rebuildBatchList();
 }
 
 function renumberRedCircles(){
@@ -8294,7 +8307,12 @@ if(v.length>=9){ queryByTPC(v); }
 我的位置
 </button>
 
-<button onclick="shareToLine()">
+<button style="
+background:#06c755;
+color:white;
+font-weight:bold;
+"
+onclick="shareToLine()">
 LINE分享
 </button>
 
@@ -8605,7 +8623,11 @@ margin-bottom:1px;
 
 <div id="redCircleList"
 style="
-flex:2;
+display:none;
+">
+
+<!--style="
+flex:4.2;
 height:300px;
 overflow:auto;
 resize:vertical;
@@ -8614,7 +8636,98 @@ max-height:1000px;
 background:#ffffcc;
 border:1px solid #999;
 padding:5px;
+"> -->
+</div>
+
+
+
+<div style="
+display:flex;
+align-items:flex-start;
+gap:0px;
 ">
+
+<!-- BatchTPC -->
+
+<div>
+
+<textarea id="batchTPC"
+onclick="selectBatchLine()"
+onkeydown="handleBatchTPCEnter(event)"
+style="
+width:170px;
+height:275px;
+font-size:16px;
+font-weight:bold;
+line-height:2;
+font-family:Consolas;
+background:#ffffcc;
+resize:none;
+"></textarea>
+
+<br>
+
+<button style="width:83px;"onclick="batchLocateTPC()">
+批次定位
+</button>
+
+<button
+style="
+background:#06c755;
+color:white;
+font-weight:bold;
+width:84px;
+"
+onclick="shareBatchTPCToLine()">
+批次LINE
+</button>
+
+
+
+</div>
+
+
+<!-- 上下箭頭 -->
+
+<div style="
+display:flex;
+flex-direction:column;
+align-items:center;
+margin-top:90px;
+gap:3px;
+margin-left:-28px;
+">
+
+<button onclick="moveBatchUp()">
+↑
+</button>
+
+<button onclick="moveBatchDown()">
+↓
+</button>
+
+<button
+style="
+background:#d9534f;
+color:white;
+width:27px;
+"
+onclick="deleteBatchItem()">
+刪除
+</button>
+
+<button
+style="
+background:#666;
+color:white;
+width:27px;
+"
+onclick="clearBatchTPC()">
+全清除
+</button>
+
+</div>
+
 </div>
 
 <textarea
@@ -11553,6 +11666,583 @@ window.addEventListener("load", function(){
     }
 
 });
+
+
+function handleBatchTPCEnter(event){
+
+    if(event.key !== "Enter"){
+        return;
+    }
+
+    clearTimeout(window.batchTPCEnterTimer);
+
+    window.batchTPCEnterTimer =
+        setTimeout(function(){
+
+            batchLocateTPC();
+
+        },2000);
+
+}
+
+
+function batchLocateTPC(){
+
+if(redCircles.length > 0){
+
+    rebuildBatchFromText();
+
+    return;
+}
+
+    var txt =
+        document.getElementById("batchTPC")
+        .value
+        .trim();
+
+    if(!txt) return;
+
+    var lines =
+        txt.split(/\r?\n/);
+
+    lines.forEach(function(tpc,index){
+
+        tpc = tpc
+    .replace(/^\d+\.\s*/,"")
+    .trim()
+    .toUpperCase();
+
+        if(tpc.length < 9) return;
+
+        try{
+
+            var xy = TPC_TWD67TM2(tpc);
+
+            var arr = xy.split(",");
+
+            var x = parseFloat(arr[0]);
+            var y = parseFloat(arr[1]);
+
+            var gps =
+                TWD67TM2_Google(x,y);
+
+            var lat = gps.y;
+            var lng = gps.x;
+
+            var marker = L.marker(
+                [lat,lng],
+                {
+                    icon:L.divIcon({
+                        className:'',
+                        html:
+                        '<div style="' +
+                        'width:28px;' +
+                        'height:28px;' +
+                        'border:3px solid red;' +
+                        'border-radius:50%;' +
+                        'background:white;' +
+                        'color:red;' +
+                        'font-weight:bold;' +
+                        'font-size:14px;' +
+                        'line-height:22px;' +
+                        'text-align:center;' +
+                        '">' +
+                        (redCircles.length + 1) +
+                        '</div>',
+                        iconSize:[28,28],
+                        iconAnchor:[14,14]
+                    })
+                }
+            ).addTo(map);
+
+            redCircles.push({
+                marker:marker,
+                lat:lat,
+                lng:lng,
+                tpc:tpc
+            });
+
+        }catch(e){
+            console.log(tpc,e);
+        }
+
+    });
+
+    updateRedCircleList();
+
+    if(redCircles.length > 0){
+
+        var group =
+            L.featureGroup(
+                redCircles.map(r=>r.marker)
+            );
+
+        map.fitBounds(
+            group.getBounds(),
+            {padding:[50,50]}
+        );
+    }
+}
+
+function clearBatchTPC(){
+
+    redCircles.forEach(function(item){
+
+        if(item.marker){
+            map.removeLayer(item.marker);
+        }
+
+    });
+
+    redCircles = [];
+
+    updateRedCircleList();
+
+}
+
+
+function shareBatchTPCToLine(){
+
+    if(redCircles.length===0){
+        alert("沒有批次定位資料");
+        return;
+    }
+
+    var msg = "";
+
+    redCircles.forEach(function(item,index){
+
+        msg +=
+            (index+1) + ". " +
+            item.tpc + "\n";
+
+        msg +=
+            "https://maps.google.com/?q=" +
+            item.lat + "," +
+            item.lng + "\n\n";
+
+    });
+
+    window.open(
+        "https://line.me/R/msg/text/?" +
+        encodeURIComponent(msg),
+        "_blank"
+    );
+}
+
+function rememberBatchLine(){
+
+    var txt =
+        document.getElementById(
+            "batchTPC"
+        );
+
+    batchSelectedLine =
+        txt.value.substr(
+            0,
+            txt.selectionStart
+        ).split("\n").length - 1;
+}
+
+function moveBatchUp(){
+
+    if(batchSelectedLine<=0)
+        return;
+
+    let temp =
+        redCircles[
+            batchSelectedLine
+        ];
+
+    redCircles[
+        batchSelectedLine
+    ]=
+    redCircles[
+        batchSelectedLine-1
+    ];
+
+    redCircles[
+        batchSelectedLine-1
+    ]=
+    temp;
+
+batchSelectedLine--;
+
+rebuildBatchList();
+refreshRedCircleList();
+
+
+var html = "";
+
+redCircles.forEach(function(item,index){
+
+    html +=
+        (index+1) +
+        ". " +
+        item.tpc +
+        "\n";
+
+});
+
+document.getElementById(
+    "redCircleList"
+).innerHTML = html;
+}
+
+function moveBatchDown(){
+
+    if(
+        batchSelectedLine<0 ||
+        batchSelectedLine>=
+        redCircles.length-1
+    ){
+        return;
+    }
+
+    let temp =
+        redCircles[
+            batchSelectedLine
+        ];
+
+    redCircles[
+        batchSelectedLine
+    ]=
+    redCircles[
+        batchSelectedLine+1
+    ];
+
+    redCircles[
+        batchSelectedLine+1
+    ]=
+    temp;
+
+batchSelectedLine++;
+
+rebuildBatchList();
+refreshRedCircleList();
+
+
+var html = "";
+
+redCircles.forEach(function(item,index){
+
+    html +=
+        (index+1) +
+        ". " +
+        item.tpc +
+        "\n";
+
+});
+
+document.getElementById(
+    "redCircleList"
+).innerHTML = html;
+}
+
+function deleteBatchItem(){
+
+    if(batchSelectedLine<0)
+        return;
+
+    let item =
+        redCircles[
+            batchSelectedLine
+        ];
+
+    if(item.marker){
+
+        map.removeLayer(
+            item.marker
+        );
+
+    }
+
+    redCircles.splice(
+        batchSelectedLine,
+        1
+    );
+
+    batchSelectedLine=-1;
+
+   renumberRedCircles();
+refreshRedCircleList();
+rebuildBatchList();
+}
+
+function selectBatchLine(){
+
+    const txt =
+        document.getElementById(
+            "batchTPC"
+        );
+
+    const pos =
+        txt.selectionStart;
+
+    const lines =
+        txt.value.split("\n");
+
+    let start=0;
+
+    for(let i=0;i<lines.length;i++){
+
+        let end =
+            start +
+            lines[i].length;
+
+        if(
+            pos>=start &&
+            pos<=end
+        ){
+
+            batchSelectedLine=i;
+
+            txt.focus();
+
+      txt.setSelectionRange(
+    start,
+    end
+);
+
+var lineText =
+    lines[i]
+    .replace(/^\d+\.\s*/,"")
+    .trim()
+    .toUpperCase();
+
+if(lineText.length >= 9){
+
+    txtTPC.value = lineText;
+
+    queryByTPC(lineText);
+
+}
+
+break;
+        }
+
+        start=end+1;
+    }
+}
+
+
+
+function rebuildBatchList(){
+
+    let txt="";
+
+    redCircles.forEach(function(
+        item,
+        index
+    ){
+
+        txt +=
+            (index+1) +
+            ". " +
+            item.tpc +
+            "\n";
+
+    });
+
+    document.getElementById(
+        "batchTPC"
+    ).value =
+        txt.trim();
+
+    renumberRedCircles();
+}
+
+async function copyBatchTPC(){
+
+    if(redCircles.length===0){
+        return;
+    }
+
+    var txt = "";
+
+    redCircles.forEach(function(item,index){
+
+        txt +=
+            (index+1) +
+            ". " +
+            item.tpc +
+            "\n";
+
+    });
+
+    await navigator.clipboard.writeText(
+        txt
+    );
+
+    alert("已複製");
+}
+
+async function pasteBatchTPC(){
+
+    try{
+
+        var txt =
+            await navigator.clipboard.readText();
+
+        if(!txt) return;
+
+        redCircles = [];
+
+        txt.split(/\r?\n/).forEach(function(line){
+
+            line = line
+                .replace(/^\d+\.\s*/,"")
+                .trim();
+
+            if(line){
+
+                redCircles.push({
+                    tpc:line
+                });
+
+            }
+        });
+
+        rebuildBatchList();
+
+    }catch(e){
+
+        alert("貼上失敗");
+
+    }
+}
+
+function refreshRedCircleList(){
+
+    var html = "";
+
+    redCircles.forEach(function(item,index){
+
+        html +=
+            (index+1) +
+            ". " +
+            item.tpc +
+            "\n";
+
+    });
+
+    document.getElementById(
+        "redCircleList"
+    ).innerHTML = html;
+}
+
+
+function rebuildBatchFromText(){
+
+    var txt =
+        document.getElementById(
+            "batchTPC"
+        ).value;
+
+    var lines =
+        txt.split(/\r?\n/)
+        .map(function(v){
+
+            return v
+                .replace(/^\d+\.\s*/,"")
+                .trim()
+                .toUpperCase();
+
+        })
+        .filter(Boolean);
+
+    var newRedCircles = [];
+
+    lines.forEach(function(tpc){
+
+        var oldItem =
+            redCircles.find(function(r){
+
+                return r.tpc === tpc;
+
+            });
+
+        if(oldItem){
+
+            newRedCircles.push(
+                oldItem
+            );
+
+            return;
+        }
+
+        try{
+
+            var xy =
+                TPC_TWD67TM2(tpc);
+
+            var arr =
+                xy.split(",");
+
+            var x =
+                parseFloat(arr[0]);
+
+            var y =
+                parseFloat(arr[1]);
+
+            var gps =
+                TWD67TM2_Google(x,y);
+
+            var lat = gps.y;
+            var lng = gps.x;
+
+            var marker =
+                L.marker([lat,lng])
+                .addTo(map);
+
+            newRedCircles.push({
+
+                marker:marker,
+                lat:lat,
+                lng:lng,
+                tpc:tpc
+
+            });
+
+        }catch(e){
+
+            console.log(e);
+
+        }
+
+    });
+
+    redCircles.forEach(function(item){
+
+        var exist =
+            newRedCircles.some(
+                function(n){
+
+                    return n.tpc===item.tpc;
+
+                }
+            );
+
+        if(!exist){
+
+            map.removeLayer(
+                item.marker
+            );
+
+        }
+
+    });
+
+    redCircles =
+        newRedCircles;
+
+    renumberRedCircles();
+
+    refreshRedCircleList();
+
+    rebuildBatchList();
+}
+
 
 function clearDataOms(){
     document.getElementById("omsSearch").value = "";
