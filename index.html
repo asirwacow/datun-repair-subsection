@@ -8350,8 +8350,23 @@ if(event.key==='Enter'){
 <input
 type="text"
 id="lineAreaInfo"
-style="width:228px;margin-left:-3px;"
+style="width:150px;margin-left:-3px;"
 readonly>
+
+<button
+style="
+margin-left:2px;
+padding:4px 8px;
+background:#337ab7;
+color:white;
+border:none;
+border-radius:4px;
+cursor:pointer;
+font-weight:bold;
+"
+onclick="addCurrentTPCToBatch()">
+加入清單
+</button>
 
 <button
 style="
@@ -12241,6 +12256,58 @@ function rebuildBatchFromText(){
     refreshRedCircleList();
 
     rebuildBatchList();
+}
+
+function addCurrentTPCToBatch(){
+
+    var tpc =
+        txtTPC.value
+        .trim()
+        .toUpperCase();
+
+    if(tpc.length < 9){
+        alert("請先輸入台電座標");
+        return;
+    }
+
+    var batchBox =
+        document.getElementById(
+            "batchTPC"
+        );
+
+    var lines =
+        batchBox.value
+        .split(/\r?\n/)
+        .map(function(v){
+            return v
+                .replace(/^\d+\.\s*/,"")
+                .trim()
+                .toUpperCase();
+        })
+        .filter(Boolean);
+
+    if(lines.includes(tpc)){
+        alert("清單已存在");
+        return;
+    }
+
+lines.push(tpc);
+
+batchBox.value =
+    lines.join("\n");
+
+/* 等同按 Enter 後執行批次定位 */
+
+clearTimeout(window.batchTPCEnterTimer);
+
+window.batchTPCEnterTimer =
+    setTimeout(function(){
+
+        batchLocateTPC();
+
+    },100);
+
+batchBox.focus();
 }
 
 
