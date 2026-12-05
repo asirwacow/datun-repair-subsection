@@ -1362,12 +1362,73 @@ var tpc = TWD67TM2_TPC(
 );
 
 redCircles.push({
-    marker:c,
+    marker:marker,
     lat:lat,
     lng:lng,
-    tpc:tpc
+    tpc:tpc,
+    address:""
 });
 
+
+(function(item){
+
+    fetch(
+        "https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat="
+        + item.lat +
+        "&lon=" +
+        item.lng
+    )
+    .then(r => r.json())
+    .then(data => {
+
+        if(data.address){
+
+            var a = data.address;
+
+            var city =
+                a.city ||
+                a.county ||
+                "";
+
+            city = city.replace(
+                "臺中市",
+                "台中市"
+            );
+
+            var district =
+                a.suburb ||
+                a.town ||
+                a.city_district ||
+                "";
+
+            var road =
+                a.road || "";
+
+            var house =
+                a.house_number || "";
+
+            item.address =
+                city +
+                district +
+                road +
+                house;
+
+        }
+
+        updateMemoBoxFromBatch();
+
+    })
+    .catch(function(){
+
+        item.address = "";
+
+        updateMemoBoxFromBatch();
+
+    });
+
+})(redCircles[
+    redCircles.length - 1
+]);
 
     updateRedCircleList();
 
@@ -7969,11 +8030,9 @@ document.getElementById(
 #memoContainer{
     position:absolute;
    
-    left:780px;
-    width:600px;
-	  
-    right:-35px;
-    width:min(600px,40vw);
+    left:680px;
+    width:620px;
+	
     display:flex;
     gap:10px;
 
@@ -8000,6 +8059,7 @@ white-space:pre;
 
 #memoBox{
     flex:5;
+	width:500%;
     height:250px;
     background:#fff8dc;
     border:1px solid #999;
@@ -8671,7 +8731,7 @@ onclick="selectBatchLine()"
 onkeydown="handleBatchTPCEnter(event)"
 style="
 width:170px;
-height:275px;
+height:308px;
 font-size:16px;
 font-weight:bold;
 line-height:2;
@@ -8747,6 +8807,7 @@ onclick="clearBatchTPC()">
 
 <textarea
 id="memoBox"
+wrap="off"
 placeholder="請輸入備註
 操作說明：
 1．配電圖資僅限用Edge調閱，請手動載入下方data用Edge調閱，請手動載入下方data.csv及user.csv檔案。
@@ -8757,15 +8818,18 @@ placeholder="請輸入備註
 6．比對OMS歷史事故，請先手動載入data.csv檔，輸入2.台電座標6碼自動比對鄰近地點之歷史事故、或於2.查詢圖號座標輸入6碼，或拉動地圖游標產生6碼圖號座標，反查鄰近事故。
 "
 style="
-width:60%;
-height:300px;
+flex:1;
+width:500px;
+height:333px;
 background:#fff8dc;
 border:1px solid #999;
 padding:5px;
 font-size:16px;
 line-height:2;
 font-family:Consolas, Arial;
-resize:vertical;
+resize:both;
+overflow:auto;
+white-space:pre;
 ">
 </textarea>
     
@@ -11677,7 +11741,7 @@ window.addEventListener("load", function(){
 
     if(explain && memo){
         memo.style.top =
-            (explain.offsetHeight -200) + "px";
+            (explain.offsetHeight -233) + "px";
     }
 
 });
@@ -11696,154 +11760,121 @@ function handleBatchTPCEnter(event){
 
             batchLocateTPC();
 
-        },2000);
+        },3000);
 
 }
 
 
 function batchLocateTPC(){
 
-if(redCircles.length > 0){
-
     rebuildBatchFromText();
 
-    return;
-}
+    renumberRedCircles();
 
-    var txt =
-        document.getElementById("batchTPC")
-        .value
-        .trim();
+    refreshRedCircleList();
 
-    if(!txt) return;
+    rebuildBatchList();
 
-    var lines =
-        txt.split(/\r?\n/);
-
-    lines.forEach(function(tpc,index){
-
-        tpc = tpc
-    .replace(/^\d+\.\s*/,"")
-    .trim()
-    .toUpperCase();
-
-        if(tpc.length < 9) return;
-
-        try{
-
-            var xy = TPC_TWD67TM2(tpc);
-
-            var arr = xy.split(",");
-
-            var x = parseFloat(arr[0]);
-            var y = parseFloat(arr[1]);
-
-            var gps =
-                TWD67TM2_Google(x,y);
-
-            var lat = gps.y;
-            var lng = gps.x;
-
-            var marker = L.marker(
-                [lat,lng],
-                {
-                    icon:L.divIcon({
-                        className:'',
-                        html:
-                        '<div style="' +
-                        'width:28px;' +
-                        'height:28px;' +
-                        'border:3px solid red;' +
-                        'border-radius:50%;' +
-                        'background:white;' +
-                        'color:red;' +
-                        'font-weight:bold;' +
-                        'font-size:14px;' +
-                        'line-height:22px;' +
-                        'text-align:center;' +
-                        '">' +
-                        (redCircles.length + 1) +
-                        '</div>',
-                        iconSize:[28,28],
-                        iconAnchor:[14,14]
-                    })
-                }
-            ).addTo(map);
-
-            redCircles.push({
-                marker:marker,
-                lat:lat,
-                lng:lng,
-                tpc:tpc
-            });
-
-        }catch(e){
-            console.log(tpc,e);
-        }
-
-    });
-
-    updateRedCircleList();
+    updateMemoBoxFromBatch();
 
     if(redCircles.length > 0){
 
         var group =
             L.featureGroup(
-                redCircles.map(r=>r.marker)
+                redCircles.map(r => r.marker)
             );
 
         map.fitBounds(
             group.getBounds(),
-            {padding:[50,50]}
+            {
+                padding:[50,50]
+            }
         );
+
     }
+
 }
 
 function clearBatchTPC(){
 
     redCircles.forEach(function(item){
-
         if(item.marker){
             map.removeLayer(item.marker);
         }
-
     });
 
     redCircles = [];
 
     updateRedCircleList();
 
+    document.getElementById(
+        "memoBox"
+    ).value = "";
+}
+
+function updateMemoBoxFromBatch(){
+
+    var lines = [];
+
+    redCircles.forEach(function(item,index){
+
+        lines.push(
+            (index + 1) +
+            ". " +
+            item.tpc +
+            " " +
+            (item.address || "")
+        );
+
+    });
+
+    document.getElementById(
+        "memoBox"
+    ).value =
+        lines.join("\n");
+
 }
 
 
-function shareBatchTPCToLine(){
 
-    if(redCircles.length===0){
-        alert("沒有批次定位資料");
-        return;
-    }
+function shareBatchTPCToLine(){
 
     var msg = "";
 
     redCircles.forEach(function(item,index){
 
         msg +=
-            (index+1) + ". " +
-            item.tpc + "\n";
+            (index + 1) +
+            ". " +
+            item.tpc +
+            "\n";
+
+        msg +=
+            (item.address || "") +
+            "\n";
 
         msg +=
             "https://maps.google.com/?q=" +
-            item.lat + "," +
-            item.lng + "\n\n";
+            item.lat +
+            "," +
+            item.lng +
+            "\n\n";
 
     });
+
+    if(msg.trim()===""){
+        alert("沒有可分享資料");
+        return;
+    }
 
     window.open(
         "https://line.me/R/msg/text/?" +
         encodeURIComponent(msg),
         "_blank"
     );
+
 }
+
 
 function rememberBatchLine(){
 
@@ -11902,6 +11933,7 @@ redCircles.forEach(function(item,index){
 document.getElementById(
     "redCircleList"
 ).innerHTML = html;
+updateMemoBoxFromBatch();
 }
 
 function moveBatchDown(){
@@ -11952,6 +11984,7 @@ redCircles.forEach(function(item,index){
 document.getElementById(
     "redCircleList"
 ).innerHTML = html;
+updateMemoBoxFromBatch();
 }
 
 function deleteBatchItem(){
@@ -11982,6 +12015,7 @@ function deleteBatchItem(){
    renumberRedCircles();
 refreshRedCircleList();
 rebuildBatchList();
+updateMemoBoxFromBatch();
 }
 
 function selectBatchLine(){
@@ -12176,15 +12210,16 @@ function rebuildBatchFromText(){
                 return r.tpc === tpc;
 
             });
+if(oldItem){
 
-        if(oldItem){
+    newRedCircles.push(
+        oldItem
+    );
 
-            newRedCircles.push(
-                oldItem
-            );
+    updateMemoBoxFromBatch();
 
-            return;
-        }
+    return;
+}
 
         try{
 
@@ -12210,14 +12245,52 @@ function rebuildBatchFromText(){
                 L.marker([lat,lng])
                 .addTo(map);
 
-            newRedCircles.push({
+          newRedCircles.push({
+    marker:marker,
+    lat:lat,
+    lng:lng,
+    tpc:tpc,
+    address:""
+});
 
-                marker:marker,
-                lat:lat,
-                lng:lng,
-                tpc:tpc
+(function(item){
 
-            });
+    fetch(
+        "https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat="
+        + item.lat +
+        "&lon=" +
+        item.lng
+    )
+    .then(r=>r.json())
+    .then(data=>{
+
+        if(data.display_name){
+
+         var a = data.address || {};
+
+item.address =
+    (a.city || a.county || "")
+        .replace("臺中市","台中市") +
+    (a.city_district || a.town || "") +
+    (a.road || "") +
+    (a.house_number || "");
+
+        }
+
+        updateMemoBoxFromBatch();
+
+    })
+    .catch(function(){
+
+        item.address = "";
+
+        updateMemoBoxFromBatch();
+
+    });
+
+})(newRedCircles[
+    newRedCircles.length-1
+]);
 
         }catch(e){
 
@@ -12252,10 +12325,9 @@ function rebuildBatchFromText(){
         newRedCircles;
 
     renumberRedCircles();
-
-    refreshRedCircleList();
-
-    rebuildBatchList();
+refreshRedCircleList();
+rebuildBatchList();
+updateMemoBoxFromBatch();
 }
 
 function addCurrentTPCToBatch(){
