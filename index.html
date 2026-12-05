@@ -11485,48 +11485,41 @@ function shareToLine(){
     var gps = txtGoogle.value.trim();
 
     if(!tpc || !gps){
-        alert("請先定位");
+        alert("無定位資料");
         return;
     }
 
     var arr = gps.split(",");
-
     var lng = arr[0].trim();
     var lat = arr[1].trim();
 
-         // 1. 取得 memoContainer 黃色框內的文字
-    var memoEl = document.getElementById("memoContainer");
+    // 直接抓 MemoBox 內容
     var memoText = "";
-    if (memoEl) {
-        var innerField = memoEl.querySelector("textarea, input");
-        if (innerField) {
-            memoText = innerField.value.trim();
-        } else {
-            memoText = (memoEl.value !== undefined ? memoEl.value : memoEl.innerText).trim();
-        }
+    var memoBox = document.getElementById("memoBox");
+
+    if(memoBox){
+        memoText = memoBox.value.trim();
     }
 
-    // 2. 組合分享訊息（將備註放在圖號座標前面）
     var msg = "";
 
-    if (memoText !== "") {
-        msg += "派工：\n" + memoText;
+    if(memoText){
+        msg += "派工："  +memoText + "\n\n";
     }
 
     msg +=
-        "\n圖號座標：" + tpc + "\n" +
+	    
+        "台電座標：" + tpc + "\n" +
         "地址：" + reverseAddress.value + "\n" +
-        "Google地圖\n" +
+        "Google地圖：\n" +
         "https://maps.google.com/?q=" +
         lat + "," + lng;
 
-window.open(
-        "https://line.me/R/msg/text/?"
-        + encodeURIComponent(msg),
+    window.open(
+        "https://line.me/R/msg/text/?" +
+        encodeURIComponent(msg),
         "_blank"
     );
-
-
 }
 
 
