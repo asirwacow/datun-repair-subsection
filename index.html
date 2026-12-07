@@ -10531,6 +10531,10 @@ function shareToLine(){
 
     if(memoBox){
         memoText = memoBox.value.trim();
+		memoText = memoText.replace(
+    /https:\/\/asirwacow\.github\.io\/?/gi,
+    ""
+);
     }
 
     var msg = "";
