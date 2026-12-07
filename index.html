@@ -655,6 +655,10 @@ searchTpcInCsv(
     c.substring(0,7)
 );
 
+setTreeTpcSearch(
+    c.substring(0,7)
+);
+
 // USER 圖號座標
 var userTpcBox =
 document.getElementById(
@@ -747,6 +751,11 @@ updateDataTpcArea(
 searchTpcInCsv(
     a.substring(0,7)
 );
+
+setTreeTpcSearch(
+    a.substring(0,7)
+);
+
 // 帶入 USER 3.圖號座標
 var userTpcBox =
     document.getElementById(
@@ -4100,9 +4109,12 @@ tpcBox.dispatchEvent(
 
 if(typeof searchTpcInCsv === "function"){
     searchTpcInCsv(tpc7);
+	
 }
 
-
+setTreeTpcSearch(
+    tpc7
+);
 
 
   updateStreetView(lat,lng);
@@ -4649,6 +4661,30 @@ var omsMode = false;
 var globalCsvDatabase = [];
 var ndcisDatabase = [];
 
+/* ===== 樹竹修剪 tree.csv ===== */
+var treeDatabase = [];
+var treeSelectedIndexes = [
+    0,  // A  圖號座標
+    1,  // B  日期1
+    2,  // C  日期2
+    3,  // D  日期3
+    4,  // E  日期4
+    5,  // F  日期5
+    6,  // G  日期6
+    7,  // H  日期7
+    8,  // I  日期8
+    21, // V  次數
+    32, // AG 只有修剪一次的日期
+    33, // AH 超過半年未修剪
+    38  // AM 線尋轄區
+];
+
+var treeColumnLetters = [
+    "A", "B", "C", "D", "E",
+    "F", "G", "H", "I",
+    "V", "AG", "AH", "AM"
+];
+
 var areaData = {
 "4443":["賴英澔","A6"],
 "4957":["莊楷宥","C8"],
@@ -5002,6 +5038,531 @@ document.getElementById("csvLoadStatus").innerHTML =
         document.getElementById("csvLoadStatus").style.color = "#27AE60";
     };
 }
+
+
+/* =====================================================
+   樹竹修剪 tree.csv
+   顯示欄位：A～I、V、AG、AH、AM
+===================================================== */
+
+function normalizeTreeValue(value){
+    return String(
+        value === undefined || value === null
+        ? ""
+        : value
+    ).trim();
+}
+
+function loadTreeCsv(input){
+    var file = input.files[0];
+
+    if(!file){
+        return;
+    }
+
+    Papa.parse(file,{
+        encoding:"UTF-8",
+        worker:true,
+        skipEmptyLines:true,
+
+        complete:function(results){
+            buildTreeDatabase(results.data);
+        },
+
+        error:function(error){
+            console.error(
+                "tree.csv 載入失敗：",
+                error
+            );
+
+            document.getElementById(
+                "treeStatus"
+            ).innerHTML =
+                "tree.csv 載入失敗";
+
+            document.getElementById(
+                "treeStatus"
+            ).style.color = "red";
+        }
+    });
+}
+
+function loadDefaultTreeCsv(){
+    fetch("tree.csv")
+    .then(function(response){
+        if(!response.ok){
+            throw new Error(
+                "找不到 tree.csv"
+            );
+        }
+
+        return response.text();
+    })
+    .then(function(text){
+        var result = Papa.parse(text,{
+            skipEmptyLines:true
+        });
+
+        buildTreeDatabase(result.data);
+    })
+    .catch(function(error){
+        console.log(error);
+
+        var status =
+            document.getElementById(
+                "treeStatus"
+            );
+
+        if(status){
+            status.innerHTML =
+                "尚未載入 tree.csv";
+
+            status.style.color = "red";
+        }
+    });
+}
+
+function buildTreeDatabase(rows){
+    treeDatabase = [];
+
+    if(!rows || rows.length < 2){
+        document.getElementById(
+            "treeStatus"
+        ).innerHTML =
+            "tree.csv 沒有資料";
+
+        document.getElementById(
+            "treeStatus"
+        ).style.color = "red";
+
+        return;
+    }
+
+    var headers = rows[0];
+
+    for(var i=1;i<rows.length;i++){
+        var row = rows[i];
+
+        if(!row || row.length === 0){
+            continue;
+        }
+
+        var hasValue = row.some(function(value){
+            return normalizeTreeValue(value) !== "";
+        });
+
+        if(!hasValue){
+            continue;
+        }
+
+        treeDatabase.push({
+            raw:row,
+            headers:headers
+        });
+    }
+
+    var status =
+        document.getElementById(
+            "treeStatus"
+        );
+
+    status.innerHTML =
+        "已載入 " +
+        treeDatabase.length.toLocaleString() +
+        " 筆，目前符合 0 筆";
+
+    status.style.color = "#28a745";
+
+    var tpcBox =
+        document.getElementById(
+            "treeTpcSearch"
+        );
+
+    if(
+        tpcBox &&
+        tpcBox.value.trim() !== ""
+    ){
+        searchTreeCsv();
+    }
+}
+
+function setTreeTpcSearch(tpc){
+
+    var box =
+        document.getElementById(
+            "treeTpcSearch"
+        );
+
+    if(!box){
+        return;
+    }
+
+    var value =
+        normalizeTreeValue(tpc)
+        .toUpperCase()
+        .replace(/\s/g,"");
+
+    if(value.length < 6){
+
+        box.value = "";
+        resetTreeResult();
+        return;
+    }
+
+    box.value =
+        value.substring(0,6);
+
+    searchTreeCsv();
+}
+
+function searchTreeCsv(){
+    var tpcBox =
+        document.getElementById(
+            "treeTpcSearch"
+        );
+		
+		var tpc =
+    normalizeTreeValue(
+        tpcBox.value
+    )
+    .toUpperCase()
+    .replace(/\s/g,"");
+
+
+var countKeyword =
+(
+document.getElementById(
+    "treeCountSearch"
+)?.value || ""
+)
+.toUpperCase()
+.trim();
+
+var halfYearKeyword =
+(
+document.getElementById(
+    "treeHalfYearSearch"
+)?.value || ""
+)
+.toUpperCase()
+.trim();
+
+var amKeyword =
+(
+document.getElementById(
+    "treeAMSearch"
+)?.value || ""
+)
+.toUpperCase()
+.trim();
+
+    /*
+      圖號只接受：
+      G 開頭 + 4位數字，共5碼
+    */
+   if(tpc !== ""){
+
+    if(tpc.length < 6){
+
+        resetTreeResult();
+        return;
+    }
+
+    tpc =
+        tpc.substring(0,6);
+
+    tpcBox.value = tpc;
+}
+
+  if(
+    tpc === "" &&
+    countKeyword === "" &&
+    halfYearKeyword === "" &&
+    amKeyword === ""
+){
+        resetTreeResult();
+        return;
+    }
+
+    if(treeDatabase.length === 0){
+        document.getElementById(
+            "treeResultPanel"
+        ).innerHTML =
+            "<div style='padding:15px;color:red;'>" +
+            "尚未載入 tree.csv" +
+            "</div>";
+
+        document.getElementById(
+            "treeResultPanel"
+        ).style.display = "block";
+
+        document.getElementById(
+            "defaultTreeTable"
+        ).style.display = "none";
+
+        return;
+    }
+
+    var results =
+        treeDatabase.filter(function(item){
+            var row = item.raw;
+
+            /*
+              A欄是完整台電圖號座標。
+              搜尋時只比對前5碼，例如 G5446。
+            */
+            var rowTpc =
+                normalizeTreeValue(
+                    row[0]
+                )
+                .toUpperCase()
+                .replace(/\s/g,"");
+
+           var tpcMatch =
+    !tpc ||
+    rowTpc.substring(0,6)
+    ===
+    tpc;
+            /*
+              關鍵字只搜尋指定欄位：
+              A～I、V、AG、AH、AM
+            */
+            var countValue =
+    normalizeTreeValue(
+        row[21]
+    )
+    .toUpperCase();
+
+var halfYearValue =
+    normalizeTreeValue(
+        row[33]
+    )
+    .toUpperCase();
+
+var amValue =
+    normalizeTreeValue(
+        row[38]
+    )
+    .toUpperCase();
+
+var countMatch =
+    !countKeyword ||
+    countValue.indexOf(
+        countKeyword
+    ) >= 0;
+
+var halfYearMatch =
+    !halfYearKeyword ||
+    halfYearValue.indexOf(
+        halfYearKeyword
+    ) >= 0;
+
+var amMatch =
+    !amKeyword ||
+    amValue.indexOf(
+        amKeyword
+    ) >= 0;
+
+return (
+    tpcMatch &&
+    countMatch &&
+    halfYearMatch &&
+    amMatch
+);
+        });
+
+    document.getElementById(
+        "treeStatus"
+    ).innerHTML =
+        "已載入 " +
+        treeDatabase.length.toLocaleString() +
+        " 筆，目前符合 " +
+        results.length.toLocaleString() +
+        " 筆";
+
+    document.getElementById(
+        "treeStatus"
+    ).style.color = "#28a745";
+
+    showTreeResult(results);
+}
+
+function showTreeResult(results){
+    var panel =
+        document.getElementById(
+            "treeResultPanel"
+        );
+
+    var defaultTable =
+        document.getElementById(
+            "defaultTreeTable"
+        );
+
+    if(results.length === 0){
+        panel.style.display = "block";
+        defaultTable.style.display = "none";
+
+        panel.innerHTML =
+            "<div style='" +
+            "padding:15px;" +
+            "color:red;" +
+            "font-size:17px;" +
+            "'>" +
+            "沒有符合的樹竹修剪資料" +
+            "</div>";
+
+        return;
+    }
+
+    var firstItem = results[0];
+    var headers = firstItem.headers;
+
+    var html = "";
+
+    html +=
+        "<table style='" +
+        "border-collapse:collapse;" +
+        "width:max-content;" +
+        "min-width:100%;" +
+        "font-size:16px;" +
+        "'>";
+
+    html += "<thead><tr>";
+
+    treeSelectedIndexes.forEach(
+        function(index,columnIndex){
+            var title =
+                normalizeTreeValue(
+                    headers[index]
+                );
+
+            /*
+              AM原始標題為空白，
+              顯示時以「AM」代替。
+            */
+            if(title === ""){
+                title =
+                    treeColumnLetters[
+                        columnIndex
+                    ];
+            }
+
+            html +=
+                "<th style='" +
+                "position:sticky;" +
+                "top:0;" +
+                "z-index:999;" +
+                "background:#e8f5e9;" +
+                "color:#1b5e20;" +
+                "border:1px solid #999;" +
+                "padding:7px;" +
+                "white-space:nowrap;" +
+                "'>" +
+              
+                escapeTreeHtml(title) +
+                "</th>";
+        }
+    );
+
+    html += "</tr></thead><tbody>";
+
+    results.forEach(function(item){
+        html += "<tr>";
+
+        treeSelectedIndexes.forEach(
+            function(index){
+                html +=
+                    "<td style='" +
+                    "border:1px solid #999;" +
+                    "padding:7px;" +
+                    "white-space:nowrap;" +
+                    "'>" +
+                    escapeTreeHtml(
+                        normalizeTreeValue(
+                            item.raw[index]
+                        )
+                    ) +
+                    "</td>";
+            }
+        );
+
+        html += "</tr>";
+    });
+
+    html += "</tbody></table>";
+
+    panel.innerHTML = html;
+    panel.style.display = "block";
+    defaultTable.style.display = "none";
+}
+
+function escapeTreeHtml(value){
+    return String(value)
+        .replace(/&/g,"&amp;")
+        .replace(/</g,"&lt;")
+        .replace(/>/g,"&gt;")
+        .replace(/"/g,"&quot;")
+        .replace(/'/g,"&#039;");
+}
+
+function resetTreeResult(){
+    var panel =
+        document.getElementById(
+            "treeResultPanel"
+        );
+
+    var defaultTable =
+        document.getElementById(
+            "defaultTreeTable"
+        );
+
+    if(panel){
+        panel.style.display = "none";
+        panel.innerHTML = "";
+    }
+
+    if(defaultTable){
+        defaultTable.style.display = "";
+    }
+
+    var status =
+        document.getElementById(
+            "treeStatus"
+        );
+
+    if(status){
+        status.innerHTML =
+            "已載入 " +
+            treeDatabase.length.toLocaleString() +
+            " 筆，目前符合 0 筆";
+
+        status.style.color =
+            treeDatabase.length > 0
+            ? "#28a745"
+            : "red";
+    }
+}
+
+function clearTreeSearch(){
+    document.getElementById(
+        "treeTpcSearch"
+    ).value = "";
+
+    document.getElementById(
+        "treeCountSearch"
+    ).value = "";
+	
+	document.getElementById(
+    "treeHalfYearSearch"
+).value = "";
+
+document.getElementById(
+    "treeAMSearch"
+).value = "";
+
+    resetTreeResult();
+}
+
 
 function loadNDCIS(input){
 
@@ -7189,10 +7750,26 @@ async function triggerFolderAutoLoad() {
 
     const fileInputs = document.querySelectorAll('input[type="file"]');
     const targetMap = {
-      'user.csv': fileInputs[0],
-      'data.csv': fileInputs[1],
-      'ndcis.csv': fileInputs[2]
-    };
+    'user.csv':
+        document.getElementById(
+            'userCsvFileInput'
+        ),
+
+    'data.csv':
+        document.getElementById(
+            'csvFileInput'
+        ),
+
+    'ndcis.csv':
+        document.getElementById(
+            'ndcisFileInput'
+        ),
+
+    'tree.csv':
+        document.getElementById(
+            'treeFileInput'
+        )
+};
 
     let loadedFiles = [];
 
@@ -7214,7 +7791,7 @@ async function triggerFolderAutoLoad() {
     }
 
     if (loadedFiles.length === 0) {
-      alert('在選取的資料夾中找不到 user.csv、data.csv 或 NDCIS.csv。');
+      alert('在選取的資料夾中找不到 user.csv、data.csv、tree.csv、NDCIS.csv');
     } else {
       console.log('已自動載入：', loadedFiles.join(', '));
     }
@@ -7299,6 +7876,7 @@ setTimeout(function(){
 },500);
 
 loadDefaultCsv();
+loadDefaultTreeCsv();
 ">
 	<B>_______________________________________________________________台中區處web圖資下載______________________________________________________________</B><br>
 	<B>林聖涵版、台電圖號座標轉換、圖資、地圖、歷史事故、地址電號變壓器查詢，使用proj4js函式庫</B><button
@@ -9685,6 +10263,230 @@ line-height:1.6;
 
 </div>  <!-- dataFullPanel -->
 
+
+<!-- ===== 樹竹修剪 tree.csv ===== -->
+<div id="treeWindow"
+style="
+margin-top:0;
+padding:10px;
+border:2px solid #6b8e23;
+border-radius:8px;
+background:#fbfff5;
+font-family:sans-serif;
+">
+
+<div style="
+display:flex;
+justify-content:space-between;
+align-items:center;
+">
+
+<h3 style="
+margin-top:0;
+margin-bottom:10px;
+color:#557a1f;
+">
+樹竹修剪查詢
+</h3>
+
+<button
+type="button"
+onclick="
+togglePanel(
+    'treeFullPanel',
+    this
+);
+">
+隱藏
+</button>
+
+</div>
+
+<div id="treeFullPanel">
+
+<div style="
+display:flex;
+align-items:center;
+gap:10px;
+flex-wrap:wrap;
+margin-bottom:10px;
+">
+
+<label style="font-weight:bold;">
+1. 載入 tree.csv：
+</label>
+
+<input
+type="file"
+id="treeFileInput"
+accept=".csv"
+onchange="loadTreeCsv(this)"
+>
+
+<span
+id="treeStatus"
+style="
+color:red;
+font-weight:bold;
+">
+尚未載入 tree.csv
+</span>
+
+</div>
+
+<div style="
+display:flex;
+align-items:center;
+gap:8px;
+flex-wrap:wrap;
+margin-bottom:10px;
+">
+
+<label style="font-weight:bold;">
+2. 圖號座標：
+</label>
+
+<input
+type="text"
+id="treeTpcSearch"
+placeholder="G開頭共6碼，例如 G5446A"
+maxlength="6"
+style="
+width:180px;
+padding:5px;
+text-transform:uppercase;
+"
+oninput="
+this.value =
+    this.value
+    .toUpperCase()
+    .replace(/[^G0-9]/g,'');
+
+if(this.value.length === 6){
+    searchTreeCsv();
+}else if(this.value.length === 0){
+    searchTreeCsv();
+}
+"
+>
+
+<label style="font-weight:bold;">
+3. 次數：
+</label>
+
+<input
+type="text"
+id="treeCountSearch"
+style="width:120px;padding:5px;"
+oninput="
+clearTimeout(window.treeSearchTimer);
+window.treeSearchTimer=
+setTimeout(searchTreeCsv,300);
+">
+
+<label style="
+font-weight:bold;
+margin-left:10px;
+">
+4. 超過半年：
+</label>
+
+<input
+type="text"
+id="treeHalfYearSearch"
+style="width:150px;padding:5px;"
+oninput="
+clearTimeout(window.treeSearchTimer);
+window.treeSearchTimer=
+setTimeout(searchTreeCsv,300);
+">
+
+<label style="
+font-weight:bold;
+margin-left:10px;
+">
+5. 轄區：
+</label>
+
+<input
+type="text"
+id="treeAMSearch"
+style="width:200px;padding:5px;"
+oninput="
+clearTimeout(window.treeSearchTimer);
+window.treeSearchTimer=
+setTimeout(searchTreeCsv,300);
+">
+
+<button
+type="button"
+style="
+padding:5px 12px;
+background:#d9534f;
+color:white;
+border:none;
+border-radius:4px;
+cursor:pointer;
+"
+onclick="clearTreeSearch()">
+清空
+</button>
+
+</div>
+
+<div
+id="treeResultPanel"
+style="
+display:none;
+max-height:500px;
+overflow:auto;
+position:relative;
+background:white;
+border:1px solid #ccc;
+border-radius:4px;
+">
+</div>
+
+<table
+id="defaultTreeTable"
+style="
+width:100%;
+border-collapse:collapse;
+">
+<thead>
+<tr>
+<th style="
+background:#e8f5e9;
+color:#1b5e20;
+padding:8px;
+border:1px solid #ccc;
+">
+A～I、V、AG、AH、AM
+</th>
+</tr>
+</thead>
+
+<tbody>
+<tr>
+<td style="
+padding:15px;
+color:#777;
+font-size:17px;
+line-height:1.6;
+">
+載入 tree.csv 後，可輸入 G 開頭共5碼的圖號，
+例如 G5446；也可以使用關鍵字搜尋
+A～I、V、AG、AH、AM 欄位。
+</td>
+</tr>
+</tbody>
+</table>
+
+</div>
+</div>
+<!-- ===== 樹竹修剪結束 ===== -->
+
+
 <!-- NDCIS -->
 
 <div id="ndcisWindow"
@@ -10648,6 +11450,25 @@ document.getElementById('lineAreaInfo').value = '';
     document.getElementById('ndcisTpcSearch').value='';
     document.getElementById('ndcisAddressSearch').value='';
     document.getElementById('ndcisContentSearch').value='';
+	
+	// ========= TREE =========
+document.getElementById(
+    'treeTpcSearch'
+).value = '';
+
+document.getElementById(
+    'treeCountSearch'
+).value = '';
+
+document.getElementById(
+    'treeHalfYearSearch'
+).value = '';
+
+document.getElementById(
+    'treeAMSearch'
+).value = '';
+
+resetTreeResult();
 
     // ========= DATA結果 =========
     document.getElementById('csvResultPanel').style.display='none';
@@ -10656,6 +11477,15 @@ document.getElementById('lineAreaInfo').value = '';
     // ========= NDCIS結果 =========
     document.getElementById('ndcisResultPanel').style.display='none';
     document.getElementById('defaultNdcisTable').style.display='';
+	
+	// ========= TREE 顯示區 =========
+document.getElementById(
+    'treeResultPanel'
+).style.display = 'none';
+
+document.getElementById(
+    'defaultTreeTable'
+).style.display = '';
 
     // ========= USER結果 =========
     var tbody=document.querySelector('#searchResultsTable tbody');
