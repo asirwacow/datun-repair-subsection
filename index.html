@@ -8664,12 +8664,12 @@ font-weight:bold;
 		<a></a>
 	
 		
-	<div style="
+<div style="
 margin-top:0px;
 margin-bottom:1px;
 margin-left:-60px;
 position:relative;
-z-index:9999;
+z-index:10;
 ">
 <button
     onclick="toggleGoogleMap()"
@@ -11683,6 +11683,46 @@ function togglePanel(panelId, btn){
 </script>
 <script>
 
+function toggleGoogleMap(){
+
+    var googleMap =
+        document.getElementById(
+            "googleMapView"
+        );
+
+    var btn =
+        document.getElementById(
+            "googleBtn"
+        );
+
+    if(
+        googleMap.style.display === "none" ||
+        googleMap.style.display === ""
+    ){
+
+        googleMap.style.display = "block";
+
+        btn.innerHTML =
+            "隱藏Google衛星圖";
+
+    }else{
+
+        googleMap.style.display = "none";
+
+        btn.innerHTML =
+            "顯示Google衛星圖";
+
+    }
+
+    setTimeout(function(){
+
+        if(map){
+            map.invalidateSize(true);
+        }
+
+    },300);
+}
+
 function toggleStreetView(){
 
     var streetView =
@@ -11702,24 +11742,29 @@ function toggleStreetView(){
 
     if(streetView.style.display === "none"){
 
-        streetView.style.display = "";
+      streetView.style.display = "";
 
-        mapDiv.style.width = "";
-        mapDiv.style.flex = "5.5";
+mapDiv.style.flex = "5.5";
+
+document.getElementById(
+    "googleMapView"
+).style.flex = "4";
 
         btn.innerHTML = "隱藏街景";
 
-    }else{
+  }else{
 
-        streetView.style.display = "none";
+    streetView.style.display = "none";
 
-        mapDiv.style.flex = "1";
-        mapDiv.style.width = "100%";
+    mapDiv.style.flex = "7";
 
-        btn.innerHTML = "顯示街景";
+    document.getElementById(
+        "googleMapView"
+    ).style.flex = "4";
 
-    }
+    btn.innerHTML = "顯示街景";
 
+}
     setTimeout(function(){
 
         if(map){
