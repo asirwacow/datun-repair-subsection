@@ -10542,15 +10542,16 @@ function shareToLine(){
     if(memoText){
         msg += "派工："  +memoText + "\n\n";
     }
-
-    msg +=
-	    
-        "台電座標：" + tpc + "\n" +
-        "地址：" + reverseAddress.value + "\n" +
-        "Google地圖：\n" +
-        "https://maps.google.com/?q=" +
-        lat + "," + lng+
-          "＝＝＝＝＝＝＝＝＝＝＝＝＝＝\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n";
+msg +=
+    "台電座標：" + tpc + "\n" +
+    "地址：" + reverseAddress.value + "\n" +
+    "Google地圖：\n" +
+    "https://maps.google.com/?q=" +
+    lat + "," + lng +
+    "\n" +
+    "＝＝＝＝＝＝＝＝＝＝＝＝＝＝＝＝＝＝\n" +
+    "請忽略下方網站預覽\n" +
+    "＝＝＝＝＝＝＝＝＝＝＝＝＝＝＝＝＝＝\n";
 	
 
     window.open(
