@@ -913,16 +913,20 @@ function updateStreetView(lat,lng){
 
     }
 
-    if(window.streetPanorama){
+   if(window.streetPanorama){
 
-        streetPanorama.setPosition({
-            lat: parseFloat(lat),
-            lng: parseFloat(lng)
-        });
+    streetPanorama.setPosition({
+        lat: parseFloat(lat),
+        lng: parseFloat(lng)
+    });
 
-        streetPanorama.setVisible(true);
+    google.maps.event.trigger(
+        streetPanorama,
+        "resize"
+    );
 
-    }
+    streetPanorama.setVisible(true);
+}
 }
 
 function updateRedCircleList(){
@@ -11724,7 +11728,6 @@ function toggleGoogleMap(){
 }
 
 function toggleStreetView(){
-
     var streetView =
         document.getElementById(
             "streetview"
@@ -11735,6 +11738,11 @@ function toggleStreetView(){
             "map_canvas"
         );
 
+    var googleMap =
+        document.getElementById(
+            "googleMapView"
+        );
+
     var btn =
         document.getElementById(
             "streetBtn"
@@ -11742,37 +11750,59 @@ function toggleStreetView(){
 
     if(streetView.style.display === "none"){
 
-      streetView.style.display = "";
+        streetView.style.display = "";
 
-mapDiv.style.flex = "5.5";
-
-document.getElementById(
-    "googleMapView"
-).style.flex = "4";
+        mapDiv.style.flex = "5.5";
+        googleMap.style.flex = "4";
 
         btn.innerHTML = "隱藏街景";
 
-  }else{
+        setTimeout(function(){
 
-    streetView.style.display = "none";
+            if(window.streetPanorama){
 
-    mapDiv.style.flex = "7";
+                google.maps.event.trigger(
+                    window.streetPanorama,
+                    "resize"
+                );
 
-    document.getElementById(
-        "googleMapView"
-    ).style.flex = "4";
+                if(nowMarker){
+                    var p = nowMarker.getLatLng();
 
-    btn.innerHTML = "顯示街景";
+                    window.streetPanorama.setPosition({
+                        lat:p.lat,
+                        lng:p.lng
+                    });
+                }
 
-}
-    setTimeout(function(){
+                window.streetPanorama.setVisible(true);
+            }
 
-        if(map){
-            map.invalidateSize(true);
+            if(map){
+                map.invalidateSize(true);
+            }
+
+        },500);
+
+    }else{
+
+        streetView.style.display = "none";
+
+        mapDiv.style.flex = "7";
+        googleMap.style.flex = "4";
+
+        btn.innerHTML = "顯示街景";
+
+        if(window.streetPanorama){
+            window.streetPanorama.setVisible(false);
         }
 
-    },300);
-
+        setTimeout(function(){
+            if(map){
+                map.invalidateSize(true);
+            }
+        },300);
+    }
 }
 
 
