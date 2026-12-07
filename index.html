@@ -8030,7 +8030,7 @@ document.getElementById(
 #memoContainer{
     position:absolute;
    
-    left:700px;
+    left:730px;
     width:620px;
 	
     display:flex;
@@ -8373,7 +8373,7 @@ color:white;
 font-weight:bold;
 "
 onclick="shareToLine()">
-LINE分享
+LINE派工
 </button>
 
 
@@ -8664,10 +8664,12 @@ font-weight:bold;
 		<a></a>
 	
 		
-		
-		<div style="
+	<div style="
 margin-top:0px;
 margin-bottom:1px;
+margin-left:-60px;
+position:relative;
+z-index:9999;
 ">
 <button
     onclick="toggleGoogleMap()"
@@ -8675,7 +8677,17 @@ margin-bottom:1px;
     style="
     padding:3px 3px;
     ">
-     顯示Google衛星圖 
+    顯示Google衛星圖
+</button>
+
+<button
+    onclick="toggleStreetView()"
+    id="streetBtn"
+    style="
+    padding:3px 3px;
+    margin-left:5px;
+    ">
+    隱藏街景
 </button>
 </div>
 		
@@ -11671,57 +11683,53 @@ function togglePanel(panelId, btn){
 </script>
 <script>
 
-function toggleGoogleMap(){
+function toggleStreetView(){
 
-    var googleMap =
+    var streetView =
         document.getElementById(
-            "googleMapView"
+            "streetview"
+        );
+
+    var mapDiv =
+        document.getElementById(
+            "map_canvas"
         );
 
     var btn =
         document.getElementById(
-            "googleBtn"
+            "streetBtn"
         );
 
-    if(
-        googleMap.style.display === "none"
-    ){
+    if(streetView.style.display === "none"){
 
-        googleMap.style.display = "";
+        streetView.style.display = "";
 
-        document.getElementById(
-            "map_canvas"
-        ).style.flex = "4";
+        mapDiv.style.width = "";
+        mapDiv.style.flex = "5.5";
 
-        document.getElementById(
-            "streetview"
-        ).style.flex = "4";
-
-        btn.innerHTML =
-            " 隱藏Google衛星圖 ";
+        btn.innerHTML = "隱藏街景";
 
     }else{
 
-        googleMap.style.display = "none";
+        streetView.style.display = "none";
 
-        document.getElementById(
-            "map_canvas"
-        ).style.flex = "5.4";
+        mapDiv.style.flex = "1";
+        mapDiv.style.width = "100%";
 
-        document.getElementById(
-            "streetview"
-        ).style.flex = "4.6";
+        btn.innerHTML = "顯示街景";
 
-        btn.innerHTML =
-            " 顯示Google衛星圖 ";
     }
 
     setTimeout(function(){
+
         if(map){
-            map.invalidateSize();
+            map.invalidateSize(true);
         }
+
     },300);
+
 }
+
 
 
 window.addEventListener("load", function(){
