@@ -8481,7 +8481,7 @@ placeholder="批次定位說明：
 6.批次LINE生成按順序：圖號座標+地址+Google地圖連結"
 style="
 width:170px;
-height:308px;
+height:333px;
 font-size:16px;
 line-height:2;
 font-family:Consolas;
@@ -8492,7 +8492,11 @@ color:#000;
 
 <br>
 
-<button style="width:83px;"onclick="batchLocateTPC()">
+<button
+style="
+display:none;
+"
+onclick="batchLocateTPC()">
 批次定位
 </button>
 
@@ -8501,12 +8505,13 @@ style="
 background:#06c755;
 color:white;
 font-weight:bold;
-width:84px;
+width:27px;
+height:80px;
+writing-mode:vertical-rl;
 "
 onclick="shareBatchTPCToLine()">
 批次LINE
 </button>
-
 
 
 </div>
@@ -8549,6 +8554,19 @@ width:27px;
 "
 onclick="clearBatchTPC()">
 全清除
+</button>
+
+<button
+style="
+background:#06c755;
+color:white;
+width:27px;
+height:80px;
+writing-mode:vertical-rl;
+font-weight:bold;
+"
+onclick="shareBatchTPCToLine()">
+批次LINE
 </button>
 
 </div>
@@ -11730,6 +11748,14 @@ document.getElementById(
 
     redCircles = [];
     updateRedCircleList();
+	
+	document.getElementById(
+    "memoBox"
+).value = "";
+
+document.getElementById(
+    "batchTPC"
+).value = "";
 
     // ========= 狀態訊息 =========
     document.getElementById('csvLoadStatus').innerHTML =
@@ -12255,7 +12281,32 @@ if(lineText.length >= 9){
 
     queryByTPC(lineText);
 
+    var item =
+        redCircles[i];
+
+    setTimeout(function(){
+
+        if(
+            item &&
+            item.address
+        ){
+
+            txtAddressSearch.value =
+                item.address;
+
+            reverseAddress.value =
+                item.address;
+
+            document.getElementById(
+                "addressSearchInput"
+            ).value =
+                item.address;
+        }
+
+    },300);
+
 }
+
 
 break;
         }
@@ -12434,8 +12485,33 @@ if(oldItem){
             var marker =
                 L.marker([lat,lng])
                 .addTo(map);
+marker.on(
+    'contextmenu',
+    function(){
 
-          newRedCircles.push({
+        map.removeLayer(marker);
+
+        redCircles =
+            redCircles.filter(
+                function(r){
+                    return (
+                        r.marker !== marker
+                    );
+                }
+            );
+
+        renumberRedCircles();
+
+        refreshRedCircleList();
+
+        rebuildBatchList();
+
+        updateMemoBoxFromBatch();
+
+    }
+);
+
+newRedCircles.push({
     marker:marker,
     lat:lat,
     lng:lng,
