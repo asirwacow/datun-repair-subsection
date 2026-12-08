@@ -12056,17 +12056,32 @@ function shareBatchTPCToLine(){
 
     var msg = "";
 
+    var memoLines = [];
+    var memoBox =
+        document.getElementById("memoBox");
+
+    if(memoBox){
+        memoLines =
+            memoBox.value.split(/\r?\n/);
+    }
+
     redCircles.forEach(function(item,index){
 
-        msg +=
-            (index + 1) +
-            ". " +
-            item.tpc +
-            "\n";
+        var memoText = "";
 
-        msg +=
-            (item.address || "") +
-            "\n";
+        if(index < memoLines.length){
+            memoText =
+                memoLines[index]
+                .replace(/^\d+\.\s*/,"")
+                .trim();
+        }
+
+        if(memoText){
+            msg += memoText + "\n";
+        }
+
+        msg += item.tpc + "\n";
+        msg += (item.address || "") + "\n";
 
         msg +=
             "https://maps.google.com/?q=" +
@@ -12074,11 +12089,10 @@ function shareBatchTPCToLine(){
             "," +
             item.lng +
             "\n\n";
-
     });
 
     if(msg.trim()===""){
-        alert("沒有可分享資料");
+        alert("無批次資料可分享");
         return;
     }
 
@@ -12087,7 +12101,6 @@ function shareBatchTPCToLine(){
         encodeURIComponent(msg),
         "_blank"
     );
-
 }
 
 
