@@ -8473,7 +8473,7 @@ gap:0px;
 onclick="selectBatchLine()"
 onkeydown="handleBatchTPCEnter(event)"
 placeholder="批次定位說明：
-1.貼上多筆圖號座標，按Enter自動批次定位生成順序紅圈
+1.貼上多筆圖號座標，按'2次'Enter自動批次定位生成順序紅圈
 2.雙擊地圖新增紅圈且加入清單
 3.可使用 ↑ ↓ 調整順序
 4.可刪除單筆或全部清空
@@ -11951,21 +11951,32 @@ window.addEventListener("load", function(){
 });
 
 
+var batchEnterCount = 0;
+var batchEnterResetTimer = null;
+
 function handleBatchTPCEnter(event){
 
     if(event.key !== "Enter"){
         return;
     }
 
-    clearTimeout(window.batchTPCEnterTimer);
+    batchEnterCount++;
 
-    window.batchTPCEnterTimer =
-        setTimeout(function(){
+    clearTimeout(batchEnterResetTimer);
 
-            batchLocateTPC();
+    // 2 秒內沒有再按 Enter 就歸零
+    batchEnterResetTimer = setTimeout(function(){
+        batchEnterCount = 0;
+    },2000);
 
-        },3000);
+    // 必須按第二次 Enter 才執行
+    if(batchEnterCount >= 2){
+        event.preventDefault();
 
+        batchEnterCount = 0;
+
+        batchLocateTPC();
+    }
 }
 
 
