@@ -742,7 +742,7 @@ updateLineArea(a);
 document.getElementById(
     "currentSearchTpc"
 ).value =
-    a.substring(0,7);
+    a;
 
 updateDataTpcArea(
     a.substring(0,7)
@@ -1375,7 +1375,7 @@ var tpc = TWD67TM2_TPC(
 );
 
 redCircles.push({
-    marker:marker,
+    marker:c,
     lat:lat,
     lng:lng,
     tpc:tpc,
@@ -1444,18 +1444,27 @@ redCircles.push({
 ]);
 
     updateRedCircleList();
+	rebuildBatchList();
+updateMemoBoxFromBatch();
 
-    c.on('contextmenu', function(){
+   c.on('contextmenu', function(){
 
-        redCircleLayer.removeLayer(c);
+    redCircleLayer.removeLayer(c);
 
-        redCircles = redCircles.filter(function(item){
+    redCircles =
+        redCircles.filter(function(item){
             return item.marker !== c;
         });
 
-        renumberRedCircles();
-        updateRedCircleList();
-    });
+    renumberRedCircles();
+
+    updateRedCircleList();
+
+    rebuildBatchList();
+
+    updateMemoBoxFromBatch();
+});
+
 
 });
 
@@ -5202,7 +5211,7 @@ function setTreeTpcSearch(tpc){
         .toUpperCase()
         .replace(/\s/g,"");
 
-    if(value.length < 6){
+    if(value.length < 5){
 
         box.value = "";
         resetTreeResult();
@@ -5210,7 +5219,7 @@ function setTreeTpcSearch(tpc){
     }
 
     box.value =
-        value.substring(0,6);
+        value.substring(0,7);
 
     searchTreeCsv();
 }
@@ -5260,19 +5269,18 @@ document.getElementById(
       圖號只接受：
       G 開頭 + 4位數字，共5碼
     */
-   if(tpc !== ""){
-
-    if(tpc.length < 6){
-
+  if(tpc !== ""){
+    if(tpc.length < 5){
         resetTreeResult();
         return;
     }
 
-    tpc =
-        tpc.substring(0,6);
+    var searchTPC = tpc;
 
-    tpcBox.value = tpc;
+    // 保留輸入框原本7碼
 }
+
+
 
   if(
     tpc === "" &&
@@ -5284,24 +5292,19 @@ document.getElementById(
         return;
     }
 
-    if(treeDatabase.length === 0){
-        document.getElementById(
-            "treeResultPanel"
-        ).innerHTML =
-            "<div style='padding:15px;color:red;'>" +
-            "尚未載入 tree.csv" +
-            "</div>";
+   if(treeDatabase.length === 0){
 
-        document.getElementById(
-            "treeResultPanel"
-        ).style.display = "block";
+    document.getElementById(
+        "treeResultPanel"
+    ).style.display = "none";
 
-        document.getElementById(
-            "defaultTreeTable"
-        ).style.display = "none";
+    document.getElementById(
+        "defaultTreeTable"
+    ).style.display = "";
 
-        return;
-    }
+    return;
+}
+
 
     var results =
         treeDatabase.filter(function(item){
@@ -5317,12 +5320,9 @@ document.getElementById(
                 )
                 .toUpperCase()
                 .replace(/\s/g,"");
-
-           var tpcMatch =
-    !tpc ||
-    rowTpc.substring(0,6)
-    ===
-    tpc;
+var tpcMatch =
+    !searchTPC ||
+    rowTpc.indexOf(searchTPC) === 0;
             /*
               關鍵字只搜尋指定欄位：
               A～I、V、AG、AH、AM
@@ -5398,36 +5398,39 @@ function showTreeResult(results){
             "defaultTreeTable"
         );
 
-    if(results.length === 0){
-        panel.style.display = "block";
-        defaultTable.style.display = "none";
+   if(results.length === 0){
 
-        panel.innerHTML =
-            "<div style='" +
-            "padding:15px;" +
-            "color:red;" +
-            "font-size:17px;" +
-            "'>" +
-            "沒有符合的樹竹修剪資料" +
-            "</div>";
+    panel.style.display = "none";
 
-        return;
-    }
+    defaultTable.style.display = "";
 
+    return;
+}
     var firstItem = results[0];
     var headers = firstItem.headers;
 
     var html = "";
 
-    html +=
-        "<table style='" +
-        "border-collapse:collapse;" +
-        "width:max-content;" +
-        "min-width:100%;" +
-        "font-size:16px;" +
-        "'>";
+  html +=
+"<table style='" +
+"border-collapse:collapse;" +
+"width:100%;" +
+"font-size:15px;" +
+"table-layout:auto;" +
+"'>";
 
     html += "<thead><tr>";
+	html +=
+"<th style='" +
+"position:sticky;" +
+"top:0;" +
+"z-index:999;" +
+"background:#e8f5e9;" +
+"color:#1b5e20;" +
+"border:1px solid #999;" +
+"padding:2px 3px;" +
+"white-space:nowrap;" +
+"'>定位</th>";
 
     treeSelectedIndexes.forEach(
         function(index,columnIndex){
@@ -5455,7 +5458,7 @@ function showTreeResult(results){
                 "background:#e8f5e9;" +
                 "color:#1b5e20;" +
                 "border:1px solid #999;" +
-                "padding:7px;" +
+                "padding:2px 3px;" +
                 "white-space:nowrap;" +
                 "'>" +
               
@@ -5468,15 +5471,58 @@ function showTreeResult(results){
 
     results.forEach(function(item){
         html += "<tr>";
+		
+		var rowTPC =
+    normalizeTreeValue(
+        item.raw[0]
+    ).toUpperCase();
 
-        treeSelectedIndexes.forEach(
-            function(index){
-                html +=
-                    "<td style='" +
-                    "border:1px solid #999;" +
-                    "padding:7px;" +
-                    "white-space:nowrap;" +
-                    "'>" +
+html +=
+"<td style='" +
+"width:45px;" +
+"min-width:45px;" +
+"max-width:45px;" +
+"text-align:center;" +
+"border:1px solid #999;" +
+"padding:2px;" +
+"'>" +
+"<button onclick=\"locateTreeTPC('" +
+rowTPC.replace(/'/g,"\\'") +
+"')\" style='width:38px;padding:1px 2px;'>定位</button>" +
+"</td>";
+
+      treeSelectedIndexes.forEach(
+    function(index){
+
+       var colWidth = "";
+
+if(index === 0){
+    colWidth = "width:90px;";
+}
+else if(index >= 1 && index <= 8){
+    colWidth = "width:45px;";
+}
+else if(index === 21){
+    colWidth = "width:40px;";
+}
+else if(index === 32){
+    colWidth = "width:90px;";
+}
+else if(index === 33){
+    colWidth = "width:70px;";
+}
+else if(index === 38){
+    colWidth = "width:90px;";
+}
+
+
+        html +=
+            "<td style='" +
+            colWidth +
+            "border:1px solid #999;" +
+            "padding:2px 3px;" +
+            "white-space:nowrap;" +
+            "'>" +
                     escapeTreeHtml(
                         normalizeTreeValue(
                             item.raw[index]
@@ -5495,6 +5541,44 @@ function showTreeResult(results){
     panel.style.display = "block";
     defaultTable.style.display = "none";
 }
+
+function locateTreeTPC(tpc){
+
+    if(!tpc) return;
+
+    txtTPC.value = tpc;
+
+    queryByTPC(tpc);
+
+    document.getElementById(
+        "treeTpcSearch"
+    ).value = tpc;
+
+    filterTreeExactTPC(tpc);
+}
+
+function filterTreeExactTPC(tpc){
+
+    tpc = String(tpc)
+        .toUpperCase()
+        .trim();
+
+    var results =
+        treeDatabase.filter(function(item){
+
+            var rowTPC =
+                normalizeTreeValue(
+                    item.raw[0]
+                )
+                .toUpperCase()
+                .trim();
+
+            return rowTPC === tpc;
+        });
+
+    showTreeResult(results);
+}
+
 
 function escapeTreeHtml(value){
     return String(value)
@@ -5636,7 +5720,8 @@ function searchTpcInCsv(forcedTpc) {
     }
     
     // 更新視窗內的座標顯示框
-    document.getElementById("currentSearchTpc").value = targetTpc.substring(0,7);
+document.getElementById("currentSearchTpc").value =
+    targetTpc;
     var resultPanel = document.getElementById("csvResultPanel");
 
 
@@ -5649,9 +5734,12 @@ function searchTpcInCsv(forcedTpc) {
     var matchRecords = globalCsvDatabase.filter(function(item) {
         // 相容處理 CSV 內欄位名稱為「圖號座標」或「台電座標」
 var firstKey = Object.keys(item)[0];
-var csvTpc = (item[firstKey] || "").toUpperCase();
+var csvTpc =
+    (item[firstKey] || "")
+    .toUpperCase();
 
-var target = targetTpc.toUpperCase().trim();
+var target =
+    targetTpc.toUpperCase().trim();
 
 // 9碼時比對9碼
 if(target.length >= 9){
@@ -5774,7 +5862,7 @@ rowAddress.replace(/'/g,"\\'") +
 rowTpc.replace(/'/g,"\\'") +
 "','" +
 rowOms.replace(/'/g,"\\'") +
-"')\">複製</button>"+
+"')\">定位</button>"+
 "</td>";
 	
     Object.keys(record).forEach(function(key){
@@ -5803,6 +5891,46 @@ rowOms.replace(/'/g,"\\'") +
 
 }
 
+function filterDataExactTPC(tpc){
+
+    tpc = String(tpc)
+        .toUpperCase()
+        .trim();
+
+    var matchRecords =
+        globalCsvDatabase.filter(function(item){
+
+            var firstKey =
+                Object.keys(item)[0];
+
+            var csvTpc =
+                String(
+                    item[firstKey] || ""
+                )
+                .toUpperCase()
+                .trim();
+
+           return (
+    csvTpc.substring(0,9)
+    ===
+    tpc.substring(0,9)
+);
+
+        });
+
+    document.getElementById(
+        "csvLoadStatus"
+    ).innerHTML =
+        "已成功載入 " +
+        globalCsvDatabase.length.toLocaleString() +
+        " 筆資料！目前相符 " +
+        matchRecords.length.toLocaleString() +
+        " 筆";
+
+    showAccidentResult(matchRecords);
+}
+
+
 // ?? 自動對接：修改您原有的 queryByGPS 核心結尾，讓它算完圖號時自動點擊連動此視窗！
 // 請在您原本的 function queryByGPS(座標...) 的最末端，手動加入下面這行程式碼：
 // if (typeof searchTpcInCsv === "function" && TPC) { searchTpcInCsv(TPC); }
@@ -5820,10 +5948,10 @@ address.replace(
 
     document.getElementById("tpcSearchInput").value = tpc;
 
-    document.getElementById(
+  document.getElementById(
     "currentSearchTpc"
 ).value =
-    tpc.substring(0,7);
+    tpc;
 
     txtTPC.value = tpc;
 	
@@ -5834,9 +5962,17 @@ clearAndFillNdcisAddress(
 
 
 
-    if(tpc){
+   if(tpc){
 
-        queryByTPC(tpc);
+    txtTPC.value = tpc;
+
+    queryByTPC(tpc);
+
+    setTimeout(function(){
+
+        filterDataExactTPC(tpc);
+
+    },1500);
 
         setTimeout(function(){
 
@@ -5864,7 +6000,7 @@ document.getElementById(
 
         },1000);
 
-        searchTpcInCsv(tpc);
+        filterDataExactTPC(tpc);
 
         document.getElementById("tpcSearchInput")
         .dispatchEvent(new Event("input"));
@@ -7385,10 +7521,10 @@ renderResults([item]);
         (item.raw[5] || "")
         .trim();
 
-    document.getElementById(
+   document.getElementById(
     "currentSearchTpc"
 ).value =
-    tpc.substring(0,7);
+    tpc;
 	
 	
 	document.getElementById(
@@ -7416,7 +7552,7 @@ executeCustNoSearch();
 document.getElementById(
     "currentSearchTpc"
 ).value =
-    tpc.substring(0,7);
+    tpc;
 
 document.getElementById(
     "accidentAddressSearch"
@@ -7430,9 +7566,7 @@ document.getElementById(
 
 
 // 立即觸發事故地址查詢
-searchTpcInCsv(
-    tpc.substring(0,7)
-);
+filterDataExactTPC(tpc);
 
 
 
@@ -7495,9 +7629,9 @@ renderResults([item]);
 
 },1000);
 
-searchTpcInCsv(
-    tpc.substring(0,7)
-);
+// searchTpcInCsv(
+//     tpc.substring(0,7)
+// );
 
 //debounceSearchCombined();
 
@@ -7721,7 +7855,7 @@ font-family:Consolas, Arial;
   <div style="background:#fff; padding:24px; border-radius:8px; max-width:420px; width:90%; text-align:center; box-shadow:0 4px 12px rgba(0,0,0,0.3); font-family:sans-serif;">
     <h3 style="margin-top:0; color:#333;">自動載入資料庫檔案</h3>
     <p style="color:#555; line-height:1.5; font-size:15px;">
-      是否要選擇包含 <b>user.csv</b>、<b>data.csv</b> 與 <b>NDCIS.csv</b> 的資料夾，並自動載入至對應區塊？
+      是否要選擇包含 <b>user.csv</b>、<b>data.csv</b>、<b>tree.csv</b> 與 <b>NDCIS.csv</b> 的資料夾，並自動載入至對應區塊？
     </p>
     <div style="margin-top:20px; display:flex; gap:12px; justify-content:center;">
       <button id="btnConfirmFolder" type="button" style="padding:10px 20px; background:#007bff; color:#fff; border:none; border-radius:5px; cursor:pointer; font-size:15px; font-weight:bold;">
@@ -7876,7 +8010,7 @@ setTimeout(function(){
 },500);
 
 loadDefaultCsv();
-loadDefaultTreeCsv();
+
 ">
 	<B>_______________________________________________________________台中區處web圖資下載______________________________________________________________</B><br>
 	<B>林聖涵版、台電圖號座標轉換、圖資、地圖、歷史事故、地址電號變壓器查詢，使用proj4js函式庫</B><button
@@ -8338,15 +8472,22 @@ gap:0px;
 <textarea id="batchTPC"
 onclick="selectBatchLine()"
 onkeydown="handleBatchTPCEnter(event)"
+placeholder="批次定位說明：
+1.貼上多筆圖號座標，按Enter自動批次定位生成順序紅圈
+2.雙擊地圖新增紅圈且加入清單
+3.可使用 ↑ ↓ 調整順序
+4.可刪除單筆或全部清空
+5.點選清單項目可定位到該圖號
+6.批次LINE生成按順序：圖號座標+地址+Google地圖連結"
 style="
 width:170px;
 height:308px;
 font-size:16px;
-font-weight:bold;
 line-height:2;
 font-family:Consolas;
 background:#ffffcc;
 resize:none;
+color:#000;
 "></textarea>
 
 <br>
@@ -8417,7 +8558,7 @@ onclick="clearBatchTPC()">
 <textarea
 id="memoBox"
 wrap="off"
-placeholder="請輸入內容，如：A1+A2處理孔蓋異音 ＋LINE派工，可生成工作內容及地圖連結，供調度派工，避免重工查詢及電話佔線。
+placeholder="請輸入派工內容，如：A1+A2處理孔蓋異音 ＋LINE派工，可生成工作內容及地圖連結，供調度派工，避免重工查詢及電話佔線。
 操作說明：
 1．配電圖資僅限用Edge調閱，請手動載入下方data用Edge調閱，請手動載入下方data.csv及user.csv檔案。
 2．拖拉定位點可轉換台電座標、地址(可用於反查NDCIS案件)自動帶入下方變壓器查詢，點選下方連結可開啟圖資PDF檔，點擊九宮格可直接變換圖號下載圖資PDF檔。
@@ -9671,9 +9812,9 @@ if(v.length>=6){
 }
 
 if(v.length>=9){
-    queryByTPC(v);
     searchTpcInCsv(v);
 }
+
 "
 >
 
@@ -10349,8 +10490,8 @@ margin-bottom:10px;
 <input
 type="text"
 id="treeTpcSearch"
-placeholder="G開頭共6碼，例如 G5446A"
-maxlength="6"
+placeholder="G開頭共5碼，例如 G5446"
+maxlength="11"
 style="
 width:180px;
 padding:5px;
@@ -10360,9 +10501,9 @@ oninput="
 this.value =
     this.value
     .toUpperCase()
-    .replace(/[^G0-9]/g,'');
+    .replace(/[^A-Z0-9]/g,'');
 
-if(this.value.length === 6){
+if(this.value.length >= 5){
     searchTreeCsv();
 }else if(this.value.length === 0){
     searchTreeCsv();
@@ -10458,25 +10599,111 @@ border-collapse:collapse;
 <th style="
 background:#e8f5e9;
 color:#1b5e20;
-padding:8px;
-border:1px solid #ccc;
-">
-A～I、V、AG、AH、AM
-</th>
+border:1px solid #999;
+padding:6px;
+white-space:nowrap;
+">定位</th>
+<th style="
+background:#e8f5e9;
+color:#1b5e20;
+border:1px solid #999;
+padding:6px;
+white-space:nowrap;
+">圖號座標</th>
+<th style="
+background:#e8f5e9;
+color:#1b5e20;
+border:1px solid #999;
+padding:6px;
+white-space:nowrap;
+">日期1</th>
+<th style="
+background:#e8f5e9;
+color:#1b5e20;
+border:1px solid #999;
+padding:6px;
+white-space:nowrap;
+">日期2</th>
+<th style="
+background:#e8f5e9;
+color:#1b5e20;
+border:1px solid #999;
+padding:6px;
+white-space:nowrap;
+">日期3</th>
+<th style="
+background:#e8f5e9;
+color:#1b5e20;
+border:1px solid #999;
+padding:6px;
+white-space:nowrap;
+">日期4</th>
+<th style="
+background:#e8f5e9;
+color:#1b5e20;
+border:1px solid #999;
+padding:6px;
+white-space:nowrap;
+">日期5</th>
+<th style="
+background:#e8f5e9;
+color:#1b5e20;
+border:1px solid #999;
+padding:6px;
+white-space:nowrap;
+">日期6</th>
+<th style="
+background:#e8f5e9;
+color:#1b5e20;
+border:1px solid #999;
+padding:6px;
+white-space:nowrap;
+">日期7</th>
+<th style="
+background:#e8f5e9;
+color:#1b5e20;
+border:1px solid #999;
+padding:6px;
+white-space:nowrap;
+">日期8</th>
+<th style="
+background:#e8f5e9;
+color:#1b5e20;
+border:1px solid #999;
+padding:6px;
+white-space:nowrap;
+">次數</th>
+<th style="
+background:#e8f5e9;
+color:#1b5e20;
+border:1px solid #999;
+padding:6px;
+white-space:nowrap;
+">只有一次的日期</th>
+<th style="
+background:#e8f5e9;
+color:#1b5e20;
+border:1px solid #999;
+padding:6px;
+white-space:nowrap;
+">超過半年</th>
+<th style="
+background:#e8f5e9;
+color:#1b5e20;
+border:1px solid #999;
+padding:6px;
+white-space:nowrap;
+">線巡轄區</th>
 </tr>
 </thead>
 
 <tbody>
 <tr>
-<td style="
-padding:15px;
-color:#777;
-font-size:17px;
-line-height:1.6;
+<td colspan="14"
+style="
+height:40px;
+background:white;
 ">
-載入 tree.csv 後，可輸入 G 開頭共5碼的圖號，
-例如 G5446；也可以使用關鍵字搜尋
-A～I、V、AG、AH、AM 欄位。
 </td>
 </tr>
 </tbody>
