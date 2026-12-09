@@ -12265,17 +12265,18 @@ function shareBatchTPCToLine(){
             "\n";
 
         msg +=
-    "https://maps.google.com/?q=" +
-    item.lat +
-    "," +
-    item.lng +
-    "\n" +
+            "https://maps.google.com/?q=" +
+            item.lat +
+            "," +
+            item.lng +
+            "\n\n";
+    });
+	
+	msg +=
     "\n" +
     "請忽略下方網站預覽\n" +
-    "＝＝＝＝＝＝＝＝＝＝＝＝＝＝＝＝＝＝\n" +
-    "\n";
+    "＝＝＝＝＝＝＝＝＝＝＝＝＝＝＝＝＝＝\n";
 
-    });
 
     if(msg.trim()===""){
         alert("尚無批次資料");
@@ -12363,6 +12364,8 @@ redCircles.forEach(function(item,index){
         "\n";
 
 });
+
+
 
 document.getElementById(
     "redCircleList"
