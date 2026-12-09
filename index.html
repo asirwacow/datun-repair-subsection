@@ -661,13 +661,16 @@ setTreeTpcSearch(
 
 // USER 圖號座標
 var userTpcBox =
-document.getElementById(
-    "tpcSearchInput"
-);
+    document.getElementById(
+        "tpcSearchInput"
+    );
 
 if(userTpcBox){
+
     userTpcBox.value =
-        c.substring(0,7);
+        a.length >= 9
+        ? a.substring(0,9)
+        : a.substring(0,7);
 
     userTpcBox.dispatchEvent(
         new Event("input")
@@ -763,8 +766,8 @@ var userTpcBox =
     );
 
 if(userTpcBox){
-    userTpcBox.value =
-        a.substring(0,7);
+
+    userTpcBox.value = a;
 
     userTpcBox.dispatchEvent(
         new Event("input")
@@ -6618,7 +6621,7 @@ rowAddress.replace(/'/g,"\\'") +
 rowTpc.replace(/'/g,"\\'") +
 "','" +
 rowOms.replace(/'/g,"\\'") +
-"')\">複製</button>"+
+"')\">定位</button>"+
 "</td>";
 
     Object.keys(record).forEach(function(key){
@@ -7121,15 +7124,28 @@ clearUserSearchFields(
     }
 
     var results =
-        userDataset.filter(function(item){
+    userDataset.filter(function(item){
 
-            var tpc =
-                (item.raw[0] || "")
-                .trim()
-                .toUpperCase();
+        var tpc =
+            (item.raw[0] || "")
+            .trim()
+            .toUpperCase();
 
-            return tpc.indexOf(keyword) >= 0;
-        });
+        // 9碼以上完全比對
+     if(keyword.length >= 9){
+
+    return tpc === keyword;
+}
+
+        // 7碼定位時也完全比對7碼
+        if(keyword.length >= 7){
+            return tpc.substring(0,7)
+                === keyword.substring(0,7);
+        }
+
+        // 5~6碼維持模糊搜尋
+        return tpc.indexOf(keyword) === 0;
+    });
 
     statusText.innerHTML =
         "已成功載入 " +
@@ -7143,14 +7159,11 @@ clearUserSearchFields(
 // 自動同步到 DATA 圖號座標
 document.getElementById(
     "currentSearchTpc"
-).value = keyword.substring(0,7);
-
-updateLineArea(keyword);
+).value = keyword;
 
 searchTpcInCsv(
-    keyword.substring(0,7)
+    keyword
 );
-
 updateLineArea(keyword);
 
 // 自動同步到 NDCIS 圖號座標
@@ -7539,9 +7552,16 @@ renderResults([item]);
 );
 	
 
-    document.getElementById(
-        "tpcSearchInput"
-    ).value = tpc.substring(0,7);
+  document.getElementById(
+    "tpcSearchInput"
+).value = tpc.substring(0,9);
+
+document.getElementById(
+    "tpcSearchInput"
+).dispatchEvent(
+    new Event("input")
+);
+	
 	
 	document.getElementById(
     "custNoSearchInput"
@@ -7590,6 +7610,20 @@ filterDataExactTPC(tpc);
     txtTPC.value = tpc;
 
    queryByTPC(tpc);
+
+setTimeout(function(){
+
+    document.getElementById(
+        "tpcSearchInput"
+    ).value = tpc.substring(0,9);
+
+    document.getElementById(
+        "tpcSearchInput"
+    ).dispatchEvent(
+        new Event("input")
+    );
+
+},500);
    
    setTimeout(function(){
 
