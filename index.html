@@ -854,6 +854,7 @@ var map, nowMarker,
     accidentLayer = null;
 
 var redCircles = [];
+var dispatchLines = [];
 var batchSelectedLine = -1;
 
 var TIcon;
@@ -1407,12 +1408,13 @@ redCircles.push({
                 "臺中市",
                 "台中市"
             );
-
-            var district =
-                a.suburb ||
-                a.town ||
-                a.city_district ||
-                "";
+var district =
+    a.suburb ||
+    a.town ||
+    a.city_district ||
+    a.district ||
+    a.village ||
+    "";
 
             var road =
                 a.road || "";
@@ -1457,6 +1459,7 @@ updateMemoBoxFromBatch();
         });
 
     renumberRedCircles();
+	syncDispatchBox();
 
     updateRedCircleList();
 
@@ -4503,10 +4506,12 @@ a.county ||
 city = city.replace("臺中市","台中市");
 
 var district =
-a.suburb ||
-a.town ||
-a.city_district ||
-"";
+    a.suburb ||
+    a.town ||
+    a.city_district ||
+    a.district ||
+    a.village ||
+    "";
 
 var road =
 a.road || "";
@@ -7748,7 +7753,7 @@ document.getElementById(
     width:620px;
 	
     display:flex;
-    gap:10px;
+    gap:1.5px;
 
 }
 
@@ -7772,8 +7777,8 @@ white-space:pre;
 }
 
 #memoBox{
-    flex:5;
-	width:500%;
+    flex:none;
+	width:60px;
     height:250px;
     background:#fff8dc;
     border:1px solid #999;
@@ -8480,7 +8485,7 @@ placeholder="批次定位說明：
 5.點選清單項目可定位到該圖號
 6.批次LINE生成按順序：圖號座標+地址+Google地圖連結"
 style="
-width:170px;
+width:165px;
 height:333px;
 font-size:16px;
 line-height:2;
@@ -8563,9 +8568,9 @@ onclick="shareBatchTPCToLine()">
 
 <textarea
 id="memoBox"
+readonly
 wrap="off"
-placeholder="請輸入派工內容，如：A1+A2處理孔蓋異音 ＋LINE派工，可生成工作內容及地圖連結，供調度派工，避免重工查詢及電話佔線。
-操作說明：
+placeholder="操作說明：
 1．配電圖資僅限用Edge調閱，請手動載入下方data用Edge調閱，請手動載入下方data.csv及user.csv檔案。
 2．拖拉定位點可轉換台電座標、地址(可用於反查NDCIS案件)自動帶入下方變壓器查詢，點選下方連結可開啟圖資PDF檔，點擊九宮格可直接變換圖號下載圖資PDF檔。
 3．地圖上按右鍵可定位地圖中心點。
@@ -8575,10 +8580,39 @@ placeholder="請輸入派工內容，如：A1+A2處理孔蓋異音 ＋LINE派工
 6．比對OMS歷史事故，請先手動載入data.csv檔，輸入2.台電座標6碼自動比對鄰近地點之歷史事故、或於2.查詢圖號座標輸入6碼，或拉動地圖游標產生6碼圖號座標，反查鄰近事故。
 "
 style="
-flex:1;
-width:500px;
+background:#f5f5f5;
+cursor:default;
+
+flex:none;
+width:170px;
 height:333px;
 background:#fff8dc;
+border:1px solid #999;
+padding:5px;
+font-size:16px;
+line-height:2;
+font-family:Consolas, Arial;
+resize:both;
+overflow:auto;
+white-space:pre;
+">
+</textarea>
+
+<textarea
+id="dispatchBox"
+onkeydown="handleDispatchEnter(event)"
+wrap="off"
+placeholder="派工說明：
+可輸入派工人員及指令，按 ENTER 依順序分案次，
+派工＋LINE派工 or ＋ 批次LINE，可生成工作內容及地圖連結，供調度派工，避免重工查詢及電話佔線。
+1. A1+A2處理孔蓋異音
+2. B3+B4處理電壓不穩
+3. C5+C6處理導線斷落"
+style="
+flex:none;
+width:345px;
+height:333px;
+background:#eef8ff;
 border:1px solid #999;
 padding:5px;
 font-size:16px;
@@ -11561,26 +11595,28 @@ function shareToLine(){
     var lat = arr[1].trim();
 
     // 直接抓 MemoBox 內容
-    var memoText = "";
-    var memoBox = document.getElementById("memoBox");
+ var dispatchText = "";
 
-    if(memoBox){
-        memoText = memoBox.value.trim();
-		memoText = memoText.replace(
-    /https:\/\/asirwacow\.github\.io\/?/gi,
-    ""
-);
-    }
+var dispatchBox =
+document.getElementById("dispatchBox");
+
+if(dispatchBox){
+
+    dispatchText =
+        dispatchBox.value
+        .replace(/^\d+\.\s*/gm,'')
+        .trim();
+}
 
     var msg = "";
 
-    if(memoText){
-        msg += "派工："  +memoText + "\n\n";
-    }
+ if(dispatchText){
+    msg += "派工："  +dispatchText + "\n\n";
+}
 msg +=
-    "台電座標：" + tpc + "\n" +
-    "地址：" + reverseAddress.value + "\n" +
-    "Google地圖：\n" +
+    "圖號座標：" + tpc + "\n\n" +
+    "地址：" + reverseAddress.value + "\n\n" +
+    "Google地圖：\n\n" +
     "https://maps.google.com/?q=" +
     lat + "," + lng +
     "\n" +
@@ -11985,6 +12021,7 @@ function batchLocateTPC(){
     rebuildBatchFromText();
 
     renumberRedCircles();
+	syncDispatchBox();
 
     refreshRedCircleList();
 
@@ -12026,7 +12063,6 @@ function clearBatchTPC(){
         "memoBox"
     ).value = "";
 }
-
 function updateMemoBoxFromBatch(){
 
     var lines = [];
@@ -12042,21 +12078,129 @@ function updateMemoBoxFromBatch(){
         );
 
     });
+	
 
+
+  var box =
     document.getElementById(
         "memoBox"
-    ).value =
-        lines.join("\n");
+    );
+
+box.value =
+    lines.join("\n");
+
+setTimeout(function(){
+
+    var txt =
+        box.value.split("\n")[0] || "";
+
+    var idx =
+        txt.search(
+            /(台北市|臺北市|新北市|基隆市|桃園市|新竹市|新竹縣|苗栗縣|台中市|臺中市|彰化縣|南投縣|雲林縣|嘉義市|嘉義縣|台南市|臺南市|高雄市|屏東縣|宜蘭縣|花蓮縣|台東縣|臺東縣|澎湖縣|金門縣|連江縣)/
+        );
+
+    if(idx > 0){
+
+        box.scrollLeft = idx * 25;
+
+    }
+
+},100);
+
 
 }
 
+function syncDispatchBox(){
+    var box = document.getElementById("dispatchBox");
+    if(!box) return;
 
+    var lines = box.value.split(/\r?\n/);
+
+    while(lines.length < redCircles.length){
+        lines.push("");
+    }
+
+    if(lines.length > redCircles.length){
+        lines = lines.slice(0, redCircles.length);
+    }
+
+    var result = [];
+
+    for(var i=0;i<redCircles.length;i++){
+        var txt = lines[i] || "";
+        txt = txt.replace(/^\d+\.\s*/,'');
+        result.push((i+1) + ". " + txt);
+    }
+
+    box.value = result.join("\n");
+}
+
+function handleDispatchEnter(event){
+
+    if(event.key !== "Enter"){
+        return;
+    }
+
+    event.preventDefault();
+
+    var box = event.target;
+
+    var pos = box.selectionStart;
+
+    var lines = box.value.split(/\r?\n/);
+
+    var currentLine = box.value
+        .substring(0,pos)
+        .split("\n").length - 1;
+
+    // 在目前列下面插入新空白列
+    lines.splice(
+        currentLine + 1,
+        0,
+        ""
+    );
+
+    // 全部重新編號，但保留內容
+    var result = [];
+
+    for(var i=0;i<lines.length;i++){
+
+        var txt = lines[i]
+            .replace(/^\d+\.\s*/,'')
+            .trim();
+
+        result.push(
+            (i+1) + ". " + txt
+        );
+    }
+
+    box.value = result.join("\n");
+
+    // 游標移到新插入那列後面
+    var newPos = 0;
+
+    for(var i=0;i<=currentLine;i++){
+        newPos +=
+            result[i].length + 1;
+    }
+
+    newPos += 3;
+
+    box.focus();
+
+    box.setSelectionRange(
+        newPos,
+        newPos
+    );
+}
 
 function shareBatchTPCToLine(){
 
     var msg = "";
 
     var memoLines = [];
+    var dispatchLines = [];
+
     var memoBox =
         document.getElementById("memoBox");
 
@@ -12065,23 +12209,46 @@ function shareBatchTPCToLine(){
             memoBox.value.split(/\r?\n/);
     }
 
+    var dispatchBox =
+        document.getElementById("dispatchBox");
+
+    if(dispatchBox){
+        dispatchLines =
+            dispatchBox.value.split(/\r?\n/);
+    }
+
     redCircles.forEach(function(item,index){
 
+        var dispatchText = "";
         var memoText = "";
+
+        if(index < dispatchLines.length){
+            dispatchText =
+                dispatchLines[index]
+                .replace(/^\d+\.\s*/,'')
+                .trim();
+        }
 
         if(index < memoLines.length){
             memoText =
                 memoLines[index]
-                .replace(/^\d+\.\s*/,"")
+                .replace(/^\d+\.\s*/,'')
                 .trim();
         }
 
-        if(memoText){
-            msg += memoText + "\n";
+        if(dispatchText){
+            msg += dispatchText + "\n";
         }
 
-        msg += item.tpc + "\n";
-        msg += (item.address || "") + "\n";
+        msg +=
+            (index + 1) +
+            "." +
+            item.tpc +
+            "\n";
+
+        msg +=
+            (item.address || "") +
+            "\n";
 
         msg +=
             "https://maps.google.com/?q=" +
@@ -12092,16 +12259,17 @@ function shareBatchTPCToLine(){
     });
 
     if(msg.trim()===""){
-        alert("無批次資料可分享");
+        alert("尚無批次資料");
         return;
     }
 
     window.open(
-        "https://line.me/R/msg/text/?" +
-        encodeURIComponent(msg),
+        "https://line.me/R/msg/text/?"
+        + encodeURIComponent(msg),
         "_blank"
     );
 }
+
 
 
 function rememberBatchLine(){
@@ -12127,6 +12295,25 @@ function moveBatchUp(){
         redCircles[
             batchSelectedLine
         ];
+
+var dispatchBox =
+document.getElementById("dispatchBox");
+
+var dispatchLines =
+dispatchBox.value.split(/\r?\n/);
+
+var dTemp =
+dispatchLines[batchSelectedLine];
+
+dispatchLines[batchSelectedLine] =
+dispatchLines[batchSelectedLine-1];
+
+dispatchLines[batchSelectedLine-1] =
+dTemp;
+
+dispatchBox.value =
+dispatchLines.join("\n");
+
 
     redCircles[
         batchSelectedLine
@@ -12178,6 +12365,24 @@ function moveBatchDown(){
         redCircles[
             batchSelectedLine
         ];
+
+var dispatchBox =
+document.getElementById("dispatchBox");
+
+var dispatchLines =
+dispatchBox.value.split(/\r?\n/);
+
+var dTemp =
+dispatchLines[batchSelectedLine];
+
+dispatchLines[batchSelectedLine] =
+dispatchLines[batchSelectedLine+1];
+
+dispatchLines[batchSelectedLine+1] =
+dTemp;
+
+dispatchBox.value =
+dispatchLines.join("\n");
 
     redCircles[
         batchSelectedLine
@@ -12237,10 +12442,26 @@ function deleteBatchItem(){
         batchSelectedLine,
         1
     );
+	
+	var dispatchBox =
+document.getElementById("dispatchBox");
+
+var dispatchLines =
+dispatchBox.value.split(/\r?\n/);
+
+dispatchLines.splice(
+    batchSelectedLine,
+    1
+);
+
+dispatchBox.value =
+dispatchLines.join("\n");
+
 
     batchSelectedLine=-1;
 
    renumberRedCircles();
+   syncDispatchBox();
 refreshRedCircleList();
 rebuildBatchList();
 updateMemoBoxFromBatch();
@@ -12352,6 +12573,7 @@ function rebuildBatchList(){
         txt.trim();
 
     renumberRedCircles();
+	syncDispatchBox();
 }
 
 async function copyBatchTPC(){
@@ -12513,6 +12735,7 @@ marker.on(
             );
 
         renumberRedCircles();
+		syncDispatchBox();
 
         refreshRedCircleList();
 
@@ -12541,17 +12764,53 @@ newRedCircles.push({
     )
     .then(r=>r.json())
     .then(data=>{
+console.log(data.address);
 
         if(data.display_name){
 
          var a = data.address || {};
 
-item.address =
+var city =
     (a.city || a.county || "")
-        .replace("臺中市","台中市") +
-    (a.city_district || a.town || "") +
-    (a.road || "") +
-    (a.house_number || "");
+        .replace("臺中市","台中市");
+
+var city =
+    a.city ||
+    a.county ||
+    a.state ||
+    "";
+
+city = city.replace(
+    "臺中市",
+    "台中市"
+);
+
+/* 區、鄉、鎮 */
+var townArea =
+    a.suburb ||
+    a.town ||
+    a.city_district ||
+    a.district ||
+    a.borough ||
+    "";
+
+/* 路名 */
+var road =
+    a.road ||
+    a.residential ||
+    "";
+
+/* 門牌 */
+var house =
+    a.house_number ||
+    "";
+
+/* 最終地址 */
+item.address =
+    city +
+    townArea +
+    road +
+    house;
 
         }
 
@@ -12603,6 +12862,7 @@ item.address =
         newRedCircles;
 
     renumberRedCircles();
+	syncDispatchBox();
 refreshRedCircleList();
 rebuildBatchList();
 updateMemoBoxFromBatch();
