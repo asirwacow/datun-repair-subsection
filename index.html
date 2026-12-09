@@ -12265,11 +12265,16 @@ function shareBatchTPCToLine(){
             "\n";
 
         msg +=
-            "https://maps.google.com/?q=" +
-            item.lat +
-            "," +
-            item.lng +
-            "\n\n";
+    "https://maps.google.com/?q=" +
+    item.lat +
+    "," +
+    item.lng +
+    "\n" +
+    "\n" +
+    "請忽略下方網站預覽\n" +
+    "＝＝＝＝＝＝＝＝＝＝＝＝＝＝＝＝＝＝\n" +
+    "\n";
+
     });
 
     if(msg.trim()===""){
