@@ -7123,27 +7123,13 @@ clearUserSearchFields(
         return;
     }
 
-    var results =
+   var results =
     userDataset.filter(function(item){
-
         var tpc =
             (item.raw[0] || "")
             .trim()
             .toUpperCase();
 
-        // 9碼以上完全比對
-     if(keyword.length >= 9){
-
-    return tpc === keyword;
-}
-
-        // 7碼定位時也完全比對7碼
-        if(keyword.length >= 7){
-            return tpc.substring(0,7)
-                === keyword.substring(0,7);
-        }
-
-        // 5~6碼維持模糊搜尋
         return tpc.indexOf(keyword) === 0;
     });
 
