@@ -1589,24 +1589,32 @@ alert("定位失敗：" + e.message);
 updateStreetView(c, a);
 
 nowMarker ? (
-
-nowMarker.setLatLng(L.latLng(c, a)),
-
-nowMarker.bindTooltip(txtTPC.value).openTooltip()
-
-) :
-
+    nowMarker.setLatLng(
+        L.latLng(c, a)
+    ),
+    nowMarker.bindTooltip(
+        txtTPC.value
+    ).openTooltip()
+)
+:
 (
-
-nowMarker = L.marker([c, a], {
-
-draggable: 'true'
-
-}).addTo(map),
-
-addListener(nowMarker)
-
+    nowMarker = L.marker(
+        [c, a],
+        {
+            draggable:'true'
+        }
+    ).addTo(map),
+    addListener(nowMarker)
 );
+
+// 強制讓定位點在正中央
+if(map && nowMarker){
+    map.setView(
+        nowMarker.getLatLng(),
+        map.getZoom()
+    );
+}
+
 
 
 // ===== 事故點 T 標記 =====
@@ -8044,7 +8052,21 @@ setTimeout(function(){
     txtAddressSearch.value = '';
     reverseAddress.value = '';
 
-    document.getElementById('currentSearchTpc').value='';
+    document.getElementById(
+        'currentSearchTpc'
+    ).value = '';
+
+    document.getElementById(
+        'tpcSearchInput'
+    ).value = '';
+
+    document.getElementById(
+        'treeTpcSearch'
+    ).value = '';
+
+    document.getElementById(
+        'ndcisTpcSearch'
+    ).value = '';
 
 },500);
 
