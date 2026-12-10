@@ -7164,6 +7164,20 @@ if(!omsMode){
 
 }
 
+// TREE
+var treeBox =
+    document.getElementById(
+        "treeTpcSearch"
+    );
+
+if(treeBox){
+    treeBox.value = keyword;
+
+    if(typeof searchTreeCsv === "function"){
+        searchTreeCsv();
+    }
+}
+
 renderResults(results);
 }
 
