@@ -7819,6 +7819,12 @@ document.getElementById(
     searchNDCIS
 );
 
+document.getElementById(
+    "ndcisAccidentCheck"
+).addEventListener(
+    "change",
+    searchNDCIS
+);
 
 
 
@@ -11047,6 +11053,13 @@ id="ndcisFinishDateCheck">
 有竣工日
 </label>
 
+<label>
+<input
+type="checkbox"
+id="ndcisAccidentCheck">
+事故案件
+</label>
+
 
 
 <button
@@ -11089,6 +11102,10 @@ document.getElementById('ndcisDesignPointSearch').value='';
 
 document.getElementById('ndcisStartDateCheck').checked=false;
 document.getElementById('ndcisFinishDateCheck').checked=false;
+
+document.getElementById(
+    'ndcisAccidentCheck'
+).checked = false;
 
 document.getElementById('ndcisResultPanel').innerHTML='請載入NDCIS.csv';
 ">
@@ -11552,6 +11569,11 @@ var hasFinishDate =
 document.getElementById(
     "ndcisFinishDateCheck"
 ).checked;
+
+var accidentOnly =
+document.getElementById(
+    "ndcisAccidentCheck"
+).checked;
 	
 	if(
     oms === "" &&
@@ -11564,8 +11586,9 @@ document.getElementById(
     dept === "" &&
     finishDesign === "" &&
     designPoint === "" &&
-    !hasStartDate &&
-    !hasFinishDate
+!hasStartDate &&
+!hasFinishDate &&
+!accidentOnly
 )
 {
     document.getElementById(
@@ -11681,6 +11704,14 @@ var finishDateMatch =
     ? finishValue !== ""
     : finishValue === "";
 	
+	var omsField =
+String(row["OMS"] || "").trim();
+
+var accidentMatch =
+!accidentOnly ||
+omsField !== "";
+
+	
 	
 	
 return (
@@ -11695,7 +11726,8 @@ return (
     finishDesignMatch &&
     designPointMatch &&
     startDateMatch &&
-    finishDateMatch
+    finishDateMatch &&
+    accidentMatch
 );
     });
 
@@ -12130,6 +12162,10 @@ document.getElementById('ndcisDesignPointSearch').value='';
 
 document.getElementById('ndcisStartDateCheck').checked=false;
 document.getElementById('ndcisFinishDateCheck').checked=false;
+
+document.getElementById(
+    'ndcisAccidentCheck'
+).checked = false;
 	
 	// ========= TREE =========
 document.getElementById(
