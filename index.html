@@ -4685,6 +4685,7 @@ document.getElementById("csvLoadStatus").style.color =
 var omsMode = false;
 var globalCsvDatabase = [];
 var ndcisDatabase = [];
+var ndcisSearchResults = [];
 
 /* ===== 樹竹修剪 tree.csv ===== */
 var treeDatabase = [];
@@ -7768,6 +7769,57 @@ document.getElementById(
     "input",
     searchNDCIS
 );
+
+document.getElementById(
+    "ndcisProjectTypeSearch"
+).addEventListener(
+    "input",
+    searchNDCIS
+);
+
+document.getElementById(
+    "ndcisLineTypeSearch"
+).addEventListener(
+    "change",
+    searchNDCIS
+);
+
+document.getElementById(
+    "ndcisDeptSearch"
+).addEventListener(
+    "input",
+    searchNDCIS
+);
+
+document.getElementById(
+    "ndcisFinishDesignSearch"
+).addEventListener(
+    "input",
+    searchNDCIS
+);
+
+document.getElementById(
+    "ndcisDesignPointSearch"
+).addEventListener(
+    "change",
+    searchNDCIS
+);
+
+document.getElementById(
+    "ndcisStartDateCheck"
+).addEventListener(
+    "change",
+    searchNDCIS
+);
+
+document.getElementById(
+    "ndcisFinishDateCheck"
+).addEventListener(
+    "change",
+    searchNDCIS
+);
+
+
 
 
 
@@ -10916,9 +10968,101 @@ style="width:300px;padding:5px;">
 
 <input
 type="text"
+id="ndcisProjectTypeSearch"
+placeholder="工程類別"
+style="width:120px;padding:5px;">
+
+<select
+id="ndcisLineTypeSearch"
+style="width:90px;padding:5px;">
+
+<option value="">
+線路區分
+</option>
+
+<option value="架空">
+架空
+</option>
+
+<option value="地下">
+地下
+</option>
+
+</select>
+
+<input
+type="text"
+id="ndcisDeptSearch"
+placeholder="設計部門"
+style="width:100px;padding:5px;">
+
+<input
+type="text"
+id="ndcisFinishDesignSearch"
+placeholder="設計完成日"
+style="width:100px;padding:5px;">
+
+
+<select
+id="ndcisDesignPointSearch"
+style="width:120px;padding:5px;">
+
+<option value="">
+設計積點
+</option>
+
+<option value="<500">
+<500
+</option>
+
+<option value="<1000">
+<1000
+</option>
+
+<option value=">1000">
+>1000
+</option>
+
+</select>
+
+<input
+type="text"
 id="ndcisContentSearch"
 placeholder="申請內容"
 style="width:300px;padding:5px;">
+
+
+
+<label>
+<input
+type="checkbox"
+id="ndcisStartDateCheck">
+有開工日
+</label>
+
+<label>
+<input
+type="checkbox"
+id="ndcisFinishDateCheck">
+有竣工日
+</label>
+
+
+
+<button
+style="
+padding:5px 12px;
+background:#28a745;
+color:white;
+border:none;
+border-radius:4px;
+cursor:pointer;
+margin-left:5px;
+"
+onclick="exportNDCISExcel()">
+匯出Excel
+</button>
+
 
 
 <button
@@ -10936,10 +11080,22 @@ document.getElementById('ndcisDcisSearch').value='';
 document.getElementById('ndcisTpcSearch').value='';
 document.getElementById('ndcisAddressSearch').value='';
 document.getElementById('ndcisContentSearch').value='';
+
+document.getElementById('ndcisProjectTypeSearch').value='';
+document.getElementById('ndcisLineTypeSearch').value='';
+document.getElementById('ndcisDeptSearch').value='';
+document.getElementById('ndcisFinishDesignSearch').value='';
+document.getElementById('ndcisDesignPointSearch').value='';
+
+document.getElementById('ndcisStartDateCheck').checked=false;
+document.getElementById('ndcisFinishDateCheck').checked=false;
+
 document.getElementById('ndcisResultPanel').innerHTML='請載入NDCIS.csv';
 ">
 清空
 </button>
+
+
 </div>
 
 <table
@@ -11359,13 +11515,59 @@ function searchNDCIS(){
         "ndcisContentSearch"
     ).value.trim();
 	
+	var projectType =
+document.getElementById(
+    "ndcisProjectTypeSearch"
+).value.trim();
+
+
+
+var designPoint =
+document.getElementById(
+    "ndcisDesignPointSearch"
+).value.trim();
+
+var lineType =
+document.getElementById(
+    "ndcisLineTypeSearch"
+).value.trim();
+
+var dept =
+document.getElementById(
+    "ndcisDeptSearch"
+).value.trim();
+
+var finishDesign =
+document.getElementById(
+    "ndcisFinishDesignSearch"
+).value.trim();
+
+
+var hasStartDate =
+document.getElementById(
+    "ndcisStartDateCheck"
+).checked;
+
+var hasFinishDate =
+document.getElementById(
+    "ndcisFinishDateCheck"
+).checked;
+	
 	if(
     oms === "" &&
     dcis === "" &&
     tpc === "" &&
     addr === "" &&
-    content === ""
-){
+    content === "" &&
+    projectType === "" &&
+    lineType === "" &&
+    dept === "" &&
+    finishDesign === "" &&
+    designPoint === "" &&
+    !hasStartDate &&
+    !hasFinishDate
+)
+{
     document.getElementById(
         "ndcisResultPanel"
     ).style.display = "none";
@@ -11417,16 +11619,84 @@ var addrMatch =
     String(row["申請內容"]||"")
     .indexOf(content)>=0;
 	
+	var projectTypeMatch =
+    !projectType ||
+    String(row["工程類別"] || "")
+    .indexOf(projectType) >= 0;
 	
 	
-   return (
+	var lineTypeMatch =
+    !lineType ||
+    String(row["線路區分"] || "")
+    .indexOf(lineType) >= 0;
+
+var deptMatch =
+    !dept ||
+    String(row["設計部門"] || "")
+    .indexOf(dept) >= 0;
+	
+	
+	var finishDesignMatch =
+    !finishDesign ||
+    String(row["設計完成日"] || "")
+    .replace(/\//g,"")
+    .indexOf(finishDesign) >= 0;
+
+var point =
+    parseFloat(
+        String(row["設計積點"] || "0")
+            .replace(/,/g,"")
+    ) || 0;
+
+var designPointMatch = true;
+
+if(designPoint === "<500"){
+    designPointMatch =
+        point < 500;
+}
+else if(designPoint === "<1000"){
+    designPointMatch =
+        point < 1000;
+}
+else if(designPoint === ">1000"){
+    designPointMatch =
+        point > 1000;
+}
+
+var startValue =
+    String(row["開工日"] || "")
+    .trim();
+
+var finishValue =
+    String(row["竣工日期"] || "")
+    .trim();
+
+var startDateMatch =
+    hasStartDate
+    ? startValue !== ""
+    : startValue === "";
+
+var finishDateMatch =
+    hasFinishDate
+    ? finishValue !== ""
+    : finishValue === "";
+	
+	
+	
+return (
     omsMatch &&
     dcisMatch &&
     tpcMatch &&
     addrMatch &&
-    contentMatch
+    contentMatch &&
+    projectTypeMatch &&
+    lineTypeMatch &&
+    deptMatch &&
+    finishDesignMatch &&
+    designPointMatch &&
+    startDateMatch &&
+    finishDateMatch
 );
-
     });
 
 document.getElementById(
@@ -11438,6 +11708,7 @@ ndcisDatabase.length.toLocaleString() +
 results.length.toLocaleString() +
 " 筆";
 
+ndcisSearchResults = results;
 
     showNDCISResult(results);
 }
@@ -11519,6 +11790,67 @@ if(results.length===0){
     html += "</table>";
 
     panel.innerHTML = html;
+}
+
+function exportNDCISExcel(){
+
+    if(
+        !ndcisSearchResults ||
+        ndcisSearchResults.length===0
+    ){
+        alert("目前沒有查詢結果");
+        return;
+    }
+
+    var headers =
+        Object.keys(
+            ndcisSearchResults[0]
+        );
+
+    var csv = "\ufeff";
+
+    csv += headers.join(",") + "\n";
+
+    ndcisSearchResults.forEach(function(row){
+
+        var arr = headers.map(function(key){
+
+            var v = row[key] || "";
+
+            v = String(v)
+                .replace(/"/g,'""');
+
+            return '"' + v + '"';
+
+        });
+
+        csv += arr.join(",") + "\n";
+
+    });
+
+    var blob =
+        new Blob(
+            [csv],
+            {
+                type:
+                "text/csv;charset=utf-8;"
+            }
+        );
+
+    var link =
+        document.createElement("a");
+
+    link.href =
+        URL.createObjectURL(blob);
+
+    link.download =
+        "NDCIS_查詢結果.csv";
+
+    document.body.appendChild(link);
+
+    link.click();
+
+    document.body.removeChild(link);
 }
 
 
@@ -11789,6 +12121,15 @@ document.getElementById('lineAreaInfo').value = '';
     document.getElementById('ndcisTpcSearch').value='';
     document.getElementById('ndcisAddressSearch').value='';
     document.getElementById('ndcisContentSearch').value='';
+	
+	document.getElementById('ndcisProjectTypeSearch').value='';
+document.getElementById('ndcisLineTypeSearch').value='';
+document.getElementById('ndcisDeptSearch').value='';
+document.getElementById('ndcisFinishDesignSearch').value='';
+document.getElementById('ndcisDesignPointSearch').value='';
+
+document.getElementById('ndcisStartDateCheck').checked=false;
+document.getElementById('ndcisFinishDateCheck').checked=false;
 	
 	// ========= TREE =========
 document.getElementById(
