@@ -6359,7 +6359,56 @@ function searchOms(){
     showAccidentResult(matchRecords);
 }
 
+function getDataAccidentCounts(){
 
+    var groups = Object.create(null);
+
+    globalCsvDatabase.forEach(function(item, index){
+
+        var keys = Object.keys(item);
+
+        var tpc = String(
+            item[keys[0]] || ""
+        )
+        .trim()
+        .toUpperCase()
+        .replace(/\s/g, "");
+
+        if(tpc.length < 9) return;
+
+        var tpc9 = tpc.substring(0, 9);
+
+        var oms = String(
+            item[keys[2]] || ""
+        )
+        .trim()
+        .toUpperCase()
+        .replace(/\s/g, "");
+
+        if(!groups[tpc9]){
+            groups[tpc9] = new Set();
+        }
+
+        // 相同 OMS 只計算一次
+        // OMS 空白時，每筆資料各計算一次
+        var accidentId = oms
+            ? "OMS:" + oms
+            : "ROW:" + index;
+
+        groups[tpc9].add(accidentId);
+
+    });
+
+    var counts = Object.create(null);
+
+    Object.keys(groups).forEach(function(tpc9){
+
+        counts[tpc9] = groups[tpc9].size;
+
+    });
+
+    return counts;
+}
 
 function searchCombined(){
 
@@ -6412,6 +6461,16 @@ var customerKeyword =
     .value
     .trim()
     .toUpperCase();
+	
+	var countKeyword =
+    document.getElementById(
+        "accidentCountSearch"
+    ).value.trim();
+
+var accidentCounts =
+    countKeyword !== ""
+    ? getDataAccidentCounts()
+    : null;
 
 if(
     omsKeyword === "" &&
@@ -6419,8 +6478,9 @@ if(
     typeKeyword === "" &&
     addressKeyword === "" &&
     dateKeyword === "" &&
-    feederKeyword === "" &&
-    customerKeyword === ""
+       feederKeyword === "" &&
+    customerKeyword === "" &&
+    countKeyword === ""
 ){
     document.getElementById(
         "csvResultPanel"
@@ -6545,6 +6605,26 @@ var omsMatch =
         omsKeyword.length === 11 &&
         omsValue === omsKeyword
     );
+	
+	var rowTpc9 = String(
+    item[keys[0]] || ""
+)
+.trim()
+.toUpperCase()
+.replace(/\s/g, "")
+.substring(0, 9);
+
+var accidentCount =
+    accidentCounts
+    ? (accidentCounts[rowTpc9] || 0)
+    : 0;
+
+var countMatch =
+    countKeyword === "" ||
+    (
+        /^[1-9]\d*$/.test(countKeyword) &&
+        accidentCount === Number(countKeyword)
+    );
 		
 return (
     tpcMatch &&
@@ -6553,7 +6633,8 @@ return (
     dateMatch &&
     feederMatch &&
     customerMatch &&
-    omsMatch
+    omsMatch &&
+    countMatch
 );
         });
 
@@ -6567,7 +6648,163 @@ return (
     document.getElementById("csvLoadStatus").style.color =
         "#27AE60";
 
-    showAccidentResult(matchRecords);
+   showAccidentResult(matchRecords);
+
+return matchRecords;
+}
+
+
+function exportDataAccidentExcel(){
+
+    // 讀取事故次數
+    var countBox =
+        document.getElementById(
+            "accidentCountSearch"
+        );
+
+    var count = countBox.value.trim();
+
+    if(!/^[1-9]\d*$/.test(count)){
+        alert("請先輸入事故次數");
+        return;
+    }
+
+    // 確認 DATA 已載入
+    if(globalCsvDatabase.length === 0){
+        alert("請先載入 data.csv");
+        return;
+    }
+
+    // 取得 DATA 複合搜尋結果
+    var rows = searchCombined();
+
+    if(!rows || rows.length === 0){
+        alert("沒有符合的事故資料");
+        return;
+    }
+
+    // 保留原始欄位，最後增加轄區
+    var headers = Object.keys(rows[0])
+        .filter(function(key){
+            return key !== "轄區";
+        });
+
+    headers.push("轄區");
+
+    // XML 特殊字元處理
+    function escapeXML(value){
+
+        return String(
+            value == null ? "" : value
+        )
+        .replace(/&/g,"&amp;")
+        .replace(/</g,"&lt;")
+        .replace(/>/g,"&gt;")
+        .replace(/"/g,"&quot;")
+        .replace(/'/g,"&apos;");
+    }
+
+    function excelCell(value){
+
+        return '<Cell><Data ss:Type="String">' +
+            escapeXML(value) +
+            '</Data></Cell>';
+    }
+
+    // 建立 Excel XML
+    var xml = [
+        '<?xml version="1.0" encoding="UTF-8"?>',
+        '<?mso-application progid="Excel.Sheet"?>',
+        '<Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet" xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet">',
+        '<Worksheet ss:Name="事故次數查詢"><Table>',
+        '<Row>' +
+            headers.map(excelCell).join("") +
+        '</Row>'
+    ];
+
+    // 逐筆加入轄區
+    rows.forEach(function(row){
+
+        var keys = Object.keys(row);
+
+        // DATA 第一欄為圖號座標
+        var tpc = String(
+            row[keys[0]] || ""
+        )
+        .trim()
+        .toUpperCase()
+        .replace(/\s/g,"");
+
+        // 例如 G5052FB68 → 5052
+        var picNo = tpc
+            .replace(/^G/,"")
+            .substring(0,4);
+
+        // 讀取原本的轄區資料
+        var info = areaData[picNo];
+
+        var area = "";
+
+        if(info){
+
+            area =
+                picNo + " " +
+                info[0] + " " +
+                info[1];
+
+        }
+
+        // 新增 Excel 一列
+        xml.push(
+            '<Row>' +
+            headers.map(function(key){
+
+                if(key === "轄區"){
+                    return excelCell(area);
+                }
+
+                return excelCell(row[key]);
+
+            }).join("") +
+            '</Row>'
+        );
+
+    });
+
+    xml.push(
+        '</Table></Worksheet></Workbook>'
+    );
+
+    // 建立 Excel 檔案
+    var blob = new Blob(
+        [xml.join("\n")],
+        {
+            type:
+            "application/vnd.ms-excel;charset=utf-8"
+        }
+    );
+
+    var url = URL.createObjectURL(blob);
+
+    var link = document.createElement("a");
+
+    link.href = url;
+
+    link.download =
+        "DATA_事故次數" +
+        count +
+        "_轄區.xls";
+
+    document.body.appendChild(link);
+
+    link.click();
+
+    document.body.removeChild(link);
+
+    setTimeout(function(){
+        URL.revokeObjectURL(url);
+    },1000);
+
 }
 
 function showAccidentResult(matchRecords){
@@ -10143,6 +10380,37 @@ setTimeout(function() {
 onpaste="setTimeout(searchOms,50)"
 />
 
+<label style="font-weight:bold;color:#2C3E50;margin-left:8px;">
+9. 事故次數
+</label>
+
+<input
+type="number"
+id="accidentCountSearch"
+min="1"
+step="1"
+placeholder="次數"
+style="padding:5px;width:75px;"
+oninput="debounceSearchCombined();"
+/>
+
+<button
+type="button"
+onclick="exportDataAccidentExcel()"
+style="
+padding:5px 12px;
+margin-left:5px;
+background:#28a745;
+color:white;
+border:none;
+border-radius:4px;
+cursor:pointer;
+font-weight:bold;
+">
+匯出事故 Excel
+</button>
+
+
 
 <button
 id="searchCombinedBtn"
@@ -10169,7 +10437,9 @@ document.getElementById('acceptDateSearch').value='';
 document.getElementById('feederSearch').value='';
 document.getElementById('customerNameSearch').value='';
 document.getElementById('omsSearch').value='';
+document.getElementById('accidentCountSearch').value='';
 document.getElementById('ndcisOmsSearch').value='';
+
 document.getElementById('ndcisDcisSearch').value='';
 document.getElementById('ndcisTpcSearch').value='';
 document.getElementById('ndcisAddressSearch').value='';
@@ -12020,10 +12290,10 @@ document.getElementById('lineAreaInfo').value = '';
     document.getElementById('accidentAddressSearch').value='';
     document.getElementById('acceptDateSearch').value='';
     document.getElementById('feederSearch').value='';
-    document.getElementById('customerNameSearch').value='';
-    document.getElementById('omsSearch').value='';
-
-    // ========= NDCIS =========
+   document.getElementById('customerNameSearch').value='';
+document.getElementById('omsSearch').value='';
+document.getElementById('accidentCountSearch').value='';
+// ========= NDCIS =========
     document.getElementById('ndcisOmsSearch').value='';
     document.getElementById('ndcisDcisSearch').value='';
     document.getElementById('ndcisTpcSearch').value='';
