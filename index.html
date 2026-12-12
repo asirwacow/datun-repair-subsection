@@ -6536,8 +6536,15 @@ var customerMatch =
 		
 var omsMatch =
     !omsKeyword ||
-    omsValue.indexOf(omsKeyword) >= 0;
-
+    (
+        omsKeyword.length >= 5 &&
+        omsKeyword.length <= 10 &&
+        omsValue.startsWith(omsKeyword)
+    ) ||
+    (
+        omsKeyword.length === 11 &&
+        omsValue === omsKeyword
+    );
 		
 return (
     tpcMatch &&
@@ -10108,160 +10115,29 @@ style="padding:5px;width:130px;"
 placeholder="1150900XXXX"
 
 oninput="
-debounceSearchCombined();
-
 omsMode = true;
 
-var ndcisOms =
-document.getElementById(
-    'ndcisOmsSearch'
-);
+var omsValue = this.value.trim();
 
-if(ndcisOms){
+document.getElementById('currentSearchTpc').value = '';
+document.getElementById('accidentAddressSearch').value = '';
 
-    document.getElementById(
-        'ndcisOmsSearch'
-    ).value = '';
+if (omsValue.length >= 5 && omsValue.length <= 11) {
+    debounceSearchCombined();
+} else {
+    document.getElementById('csvResultPanel').style.display = 'none';
+    document.getElementById('defaultCsvTable').style.display = '';
+}
 
-    document.getElementById(
-        'ndcisDcisSearch'
-    ).value = '';
-
-    document.getElementById(
-        'ndcisTpcSearch'
-    ).value = '';
-
-    document.getElementById(
-        'ndcisAddressSearch'
-    ).value = '';
-
-    document.getElementById(
-        'ndcisContentSearch'
-    ).value = '';
-
-    document.getElementById(
-        'ndcisOmsSearch'
-    ).value = this.value;
-
+var ndcisOms = document.getElementById('ndcisOmsSearch');
+if (ndcisOms) {
+    ndcisOms.value = omsValue;
     searchNDCIS();
 }
 
-var omsValue=this.value.trim();
-
-if(omsValue.length>=5){
-
-    var rec=globalCsvDatabase.find(function(item){
-
-        return String(
-            item['事故號碼'] || ''
-        ).indexOf(omsValue)>=0;
-
-    });
-
-    if(rec){
-
-        var tpc =
-            rec['圖號座標'] || '';
-
-        var addr =
-            rec['用戶地址'] || '';
-
-if(tpc){
-
-    txtTPC.value=tpc;
-
-    document.getElementById(
-        'currentSearchTpc'
-    ).value=tpc;
-
-    var userTpcBox =
-    document.getElementById(
-        'tpcSearchInput'
-    );
-
-    userTpcBox.value=tpc;
-
-    userTpcBox.dispatchEvent(
-        new Event('input')
-    );
-
-   searchTpcInCsv(tpc);
-
-if(!omsMode){
-    queryByTPC(tpc);
-}
-
-}
-
-   if(addr){
-
-    var userAddrBox =
-    document.getElementById(
-        'addressSearchInput'
-    );
-
-    userAddrBox.value = addr;
-
-    document.getElementById(
-        'txtAddressSearch'
-    ).value = addr;
-
-    document.getElementById(
-        'reverseAddress'
-    ).value = addr;
-
-    document.getElementById(
-        'accidentAddressSearch'
-    ).value = addr;
-
-    userAddrBox.dispatchEvent(
-        new Event('input')
-    );
-}
-
-       
-
-    setTimeout(function(){
-
-    document.getElementById(
-        'addressSearchInput'
-    ).value = addr;
-
-    document.getElementById(
-        'txtAddressSearch'
-    ).value = addr;
-
-    document.getElementById(
-        'reverseAddress'
-    ).value = addr;
-
-    // 先清空 Data 地址
-    document.getElementById(
-        'accidentAddressSearch'
-    ).value = '';
-
-    txtTPC.value = tpc;
-
-    // 再以 OMS 重新搜尋一次
-    searchCombined();
-
-},1000);
-
-    }
-}
-
-document.getElementById(
-'csvResultPanel'
-).style.display='block';
-
-document.getElementById(
-'defaultCsvTable'
-).style.display='none';
-
-setTimeout(function(){
+setTimeout(function() {
     omsMode = false;
-},2000);
-
+}, 2000);
 "
 
 onpaste="setTimeout(searchOms,50)"
