@@ -6466,6 +6466,13 @@ var customerKeyword =
     document.getElementById(
         "accidentCountSearch"
     ).value.trim();
+	
+	var linePatrolKeyword =
+    document.getElementById(
+        "linePatrolSearch"
+    ).value.trim()
+    .replace(/\s/g,"")
+    .toUpperCase();
 
 var accidentCounts =
     countKeyword !== ""
@@ -6479,8 +6486,9 @@ if(
     addressKeyword === "" &&
     dateKeyword === "" &&
        feederKeyword === "" &&
-    customerKeyword === "" &&
-    countKeyword === ""
+  customerKeyword === "" &&
+countKeyword === "" &&
+linePatrolKeyword === ""
 ){
     document.getElementById(
         "csvResultPanel"
@@ -6625,6 +6633,40 @@ var countMatch =
         /^[1-9]\d*$/.test(countKeyword) &&
         accidentCount === Number(countKeyword)
     );
+	
+	
+	var linePatrolValue = String(
+    item["線巡人員"] ||
+    item[keys[18]] ||
+    ""
+)
+.trim()
+.replace(/\s/g,"")
+.toUpperCase();
+
+var linePatrolMatch = true;
+
+if(linePatrolKeyword !== ""){
+
+    // 輸入 B1、C3 等編號
+    if(/^[ABC]\d+$/i.test(linePatrolKeyword)){
+
+        linePatrolMatch =
+            linePatrolValue.endsWith(
+                linePatrolKeyword
+            );
+
+    }else{
+
+        // 輸入姓名，使用包含搜尋
+        linePatrolMatch =
+            linePatrolValue.indexOf(
+                linePatrolKeyword
+            ) >= 0;
+
+    }
+
+}
 		
 return (
     tpcMatch &&
@@ -6634,7 +6676,8 @@ return (
     feederMatch &&
     customerMatch &&
     omsMatch &&
-    countMatch
+    countMatch &&
+    linePatrolMatch
 );
         });
 
@@ -6662,12 +6705,27 @@ function exportDataAccidentExcel(){
             "accidentCountSearch"
         );
 
-    var count = countBox.value.trim();
+   var count = countBox.value.trim();
 
-    if(!/^[1-9]\d*$/.test(count)){
-        alert("請先輸入事故次數");
-        return;
-    }
+var linePatrol = document.getElementById(
+    "linePatrolSearch"
+).value.trim();
+
+if(
+    count === "" &&
+    linePatrol === ""
+){
+    alert("請先輸入事故次數或線巡人員");
+    return;
+}
+
+if(
+    count !== "" &&
+    !/^[1-9]\d*$/.test(count)
+){
+    alert("事故次數必須是正整數");
+    return;
+}
 
     // 確認 DATA 已載入
     if(globalCsvDatabase.length === 0){
@@ -10394,6 +10452,18 @@ style="padding:5px;width:75px;"
 oninput="debounceSearchCombined();"
 />
 
+<label style="font-weight:bold;color:#2C3E50;margin-left:8px;">
+10. 線巡人員
+</label>
+
+<input
+type="text"
+id="linePatrolSearch"
+placeholder="姓名或B1、C3"
+style="padding:5px;width:130px;"
+oninput="debounceSearchCombined();"
+/>
+
 <button
 type="button"
 onclick="exportDataAccidentExcel()"
@@ -10438,6 +10508,7 @@ document.getElementById('feederSearch').value='';
 document.getElementById('customerNameSearch').value='';
 document.getElementById('omsSearch').value='';
 document.getElementById('accidentCountSearch').value='';
+document.getElementById('linePatrolSearch').value='';
 document.getElementById('ndcisOmsSearch').value='';
 
 document.getElementById('ndcisDcisSearch').value='';
@@ -12083,27 +12154,12 @@ document.getElementById(
 
         var keyword = this.value.trim();
 
-        if(keyword === ""){
-            document.getElementById(
-                "csvResultPanel"
-            ).style.display="none";
-
-            document.getElementById(
-                "defaultCsvTable"
-            ).style.display="";
-
-            return;
-        }
-
-        // 至少輸入6碼(202610)才開始搜尋
-        if(keyword.length < 6){
-            return;
-        }
-
+        // 日期空白時，也重新執行複合搜尋
+        // 保留事故次數、線巡人員等其他條件
         debounceSearchCombined();
+
     }
 );
-
 document.getElementById(
     "feederSearch"
 ).addEventListener(
@@ -12293,6 +12349,7 @@ document.getElementById('lineAreaInfo').value = '';
    document.getElementById('customerNameSearch').value='';
 document.getElementById('omsSearch').value='';
 document.getElementById('accidentCountSearch').value='';
+document.getElementById('linePatrolSearch').value='';
 // ========= NDCIS =========
     document.getElementById('ndcisOmsSearch').value='';
     document.getElementById('ndcisDcisSearch').value='';
