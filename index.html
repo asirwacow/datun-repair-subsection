@@ -1134,22 +1134,22 @@ else{
 		var EMAP = L.tileLayer(
 'https://wmts.nlsc.gov.tw/wmts/EMAP/default/EPSG:3857/{z}/{y}/{x}.png',
 {
-    maxZoom:20
+    maxZoom:22, maxNativeZoom:19
 });
 
 var EMAP_OVERLAY = L.tileLayer(
 'https://wmts.nlsc.gov.tw/wmts/EMAP/default/EPSG:3857/{z}/{y}/{x}.png',
 {
-    maxZoom:20,
+    maxZoom:22, maxNativeZoom:19,
     opacity:0.53
 });
 
 var PHOTO2 = L.tileLayer(
 'https://wmts.nlsc.gov.tw/wmts/PHOTO2/default/EPSG:3857/{z}/{y}/{x}.png',
 {
-    maxZoom:20
+    maxZoom:22, maxNativeZoom:19
 });			
-map = L.map('map_canvas', {
+map = L.map('map_canvas', { maxZoom:22, zoomSnap:0.5,
     center:[24.13697523335307,120.63690893068728],
     zoom:19,
     layers:[EMAP]
@@ -1267,70 +1267,24 @@ if(userAddrBox){
 // 左鍵雙擊新增紅圈
 var redCircleLayer = L.layerGroup().addTo(map);
 
+map.doubleClickZoom.disable();
 map.on('dblclick', function(e){
-
-    // ===== 雙擊定位 =====
+    // Double click: locate the clicked point and add the numbered red circle.
     var lat = e.latlng.lat;
     var lng = e.latlng.lng;
-
-txtGoogle.value = lng + "," + lat;
-
-// 不執行完整查詢
-var twd = Google_TWD67TM2(lng,lat);
-
-var tpc = TWD67TM2_TPC(
-    parseInt(twd.x),
-    parseInt(twd.y)
-);
-
-    // ===== 圖號座標前6碼 =====
-var tpc7 = txtTPC.value
-    .toUpperCase()
-    .substring(0,7);
-
-    document.getElementById(
-        "currentSearchTpc"
-    ).value = tpc7;
-	
-	document.getElementById(
-    "currentSearchTpc"
-).dispatchEvent(
-    new Event("input")
-);
-
-    var tpcBox =
-        document.getElementById(
-            "tpcSearchInput"
-        );
-
-    if(tpcBox){
-        tpcBox.value = tpc7;
-
-        tpcBox.dispatchEvent(
-            new Event('input')
-        );
+    var gps = lng + "," + lat;
+    document.getElementById("omsSearch").value = "";
+    txtGoogle.value = gps;
+    // Reuse the existing location/search flow, using the clicked point (not the map center).
+    queryByGPS(gps, true, true, true);
+    var twd = Google_TWD67TM2(lng, lat);
+    var tpc = TWD67TM2_TPC(parseInt(twd.x), parseInt(twd.y));
+    if (!tpc || tpc.length < 9) {
+        console.warn("Invalid TPC for clicked location", lat, lng, tpc);
+        return;
     }
-
-    if(typeof searchTpcInCsv === "function"){
-        searchTpcInCsv(tpc7);
-    }
-
-// var ndcisAddr =
-// document.getElementById(
-//     "ndcisAddressSearch"
-// );
-
-// if(!omsMode && ndcisAddr){
-//     ndcisAddr.value =
-//         result.replace(
-//             /\[.*$/,
-//             ""
-//         );
-// }
-
-
-
-    // ===== 原本紅圈 =====
+    txtTPC.value = tpc;
+    // The first double click creates circle 1; subsequent clicks append 2, 3, etc.
     var idx = redCircles.length + 1;
 
     var c = L.marker(
@@ -1358,25 +1312,7 @@ var tpc7 = txtTPC.value
             })
         }
     ).addTo(redCircleLayer);
-
-    var twd = Google_TWD67TM2(lng, lat);
-
-var tpc = TWD67TM2_TPC(
-    parseInt(twd.x),
-    parseInt(twd.y)
-);
-
-var twd = Google_TWD67TM2(
-    lng,
-    lat
-);
-
-var tpc = TWD67TM2_TPC(
-    parseInt(twd.x),
-    parseInt(twd.y)
-);
-
-redCircles.push({
+  redCircles.push({
     marker:c,
     lat:lat,
     lng:lng,
@@ -8231,6 +8167,7 @@ font-family:Consolas, Arial;
 </style>
 
 
+<style>#map_canvas .leaflet-control-zoom {display:none !important;}</style>
 </head>
 
 <!-- 1. 開啟網頁時的資料夾載入詢問彈窗 -->
@@ -8797,10 +8734,11 @@ font-weight:bold;
 <div style="
 margin-top:0px;
 margin-bottom:1px;
-margin-left:-60px;
+margin-left:-100px;
 position:relative;
 z-index:10;
 ">
+
 <button
     onclick="toggleGoogleMap()"
     id="googleBtn"
@@ -9043,7 +8981,7 @@ white-space:pre;
      style="
      display:flex;
      width:100%;
-     height:60vh;
+     height:78vh; min-height:620px;
      ">
 
     <div id="map_canvas"
@@ -13600,6 +13538,651 @@ function clearDataOms(){
 
 
 
+
+
+<!-- ===== Map screenshot button start ===== -->
+<script>
+  (function () {
+    var btnEl = null, busy = false;
+    var LIB = 'https://unpkg.com/html-to-image@1.11.11/dist/html-to-image.js';
+    var LABEL = '\u622a\u5716';
+
+    function loadLib() {
+      return new Promise(function (ok, bad) {
+        if (window.htmlToImage) return ok();
+        var s = document.createElement('script');
+        s.src = LIB;
+        s.onload = function () { ok(); };
+        s.onerror = function () { bad(new Error('\u622a\u5716\u5143\u4ef6\u8f09\u5165\u5931\u6557')); };
+        document.head.appendChild(s);
+      });
+    }
+    function wait(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+
+    // base-map tiles on the map
+    function mapImages(el) {
+      return el.querySelectorAll('img.leaflet-tile');
+    }
+
+    // wait for images to finish loading (max 6 s) so the shot has no grey holes
+    async function waitTiles(el) {
+      for (var i = 0; i < 30; i++) {
+        var imgs = mapImages(el), pending = 0;
+        for (var j = 0; j < imgs.length; j++) if (!imgs[j].complete) pending++;
+        if (!pending) return;
+        await wait(200);
+      }
+    }
+
+    // every image server on the map must allow cross-site reading, otherwise the DOM method
+    // silently drops that layer (use screen capture if any map tile server disallows it)
+    async function tilesReadable(el) {
+      var seen = {}, list = mapImages(el);
+      for (var i = 0; i < list.length; i++) {
+        var src = list[i].src, host;
+        if (!src || /^(data|blob):/.test(src)) continue;
+        try { host = new URL(src, location.href).origin; } catch (e) { continue; }
+        if (seen[host]) continue;
+        seen[host] = true;
+        try {
+          var r = await fetch(src, { mode: 'cors' });
+          if (!r.ok) return false;
+        } catch (e) { return false; }
+      }
+      return true;
+    }
+
+    function fileName() {
+      var d = new Date(), p = function (n) { return String(n).padStart(2, '0'); };
+      var tpc = '';
+      try { tpc = (document.getElementById('txtTPC').value || '').trim(); } catch (e) {}
+      return '\u5730\u5716' + (tpc ? '_' + tpc : '') + '_' + d.getFullYear() + p(d.getMonth() + 1) + p(d.getDate()) +
+             '_' + p(d.getHours()) + p(d.getMinutes()) + p(d.getSeconds()) + '.png';
+    }
+
+    // fallback when the clipboard is not allowed: save as PNG
+    function download(blob) {
+      var a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = fileName();
+      document.body.appendChild(a); a.click(); document.body.removeChild(a);
+      setTimeout(function () { URL.revokeObjectURL(a.href); }, 5000);
+    }
+
+    // method 1: render the map element itself (no prompt)
+    async function viaDom(el) {
+      await loadLib();
+      return htmlToImage.toBlob(el, {
+        pixelRatio: window.devicePixelRatio || 1,
+        skipFonts: true,
+        backgroundColor: '#fff',
+        style: { position: 'relative', left: '0', top: '0', margin: '0' },
+        imagePlaceholder: 'data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==',
+        filter: function (n) { return !(n.classList && n.classList.contains('leaflet-control-container')); }
+      });
+    }
+
+    // floating panels (system diagram, OMS ...) sitting on top of the map: hide them during capture
+    function hideOverlaps(el) {
+      var r = el.getBoundingClientRect(), hidden = [];
+      [].forEach.call(document.body.querySelectorAll('*'), function (n) {
+        if (el.contains(n)) return;
+        var cs = getComputedStyle(n);
+        if (cs.position !== 'fixed' || cs.display === 'none' || cs.visibility === 'hidden') return;
+        var b = n.getBoundingClientRect();
+        if (b.right <= r.left || b.left >= r.right || b.bottom <= r.top || b.top >= r.bottom) return;
+        hidden.push([n, n.style.visibility]);
+        n.style.visibility = 'hidden';
+      });
+      return hidden;
+    }
+
+    // method 2: capture this browser tab and crop the map.
+    // Chrome asks the first time; the share is then kept open so later shots don't ask again
+    // (until "stop sharing" is pressed in Chrome's bar or the page is closed/reloaded).
+    var live = null;   // { stream, video }
+
+    function liveOk() {
+      if (!live) return false;
+      var t = live.stream.getVideoTracks()[0];
+      return !!(t && t.readyState === 'live');
+    }
+    function dropLive() {
+      if (!live) return;
+      try { live.stream.getTracks().forEach(function (t) { t.stop(); }); } catch (e) {}
+      try { live.video.remove(); } catch (e) {}
+      live = null;
+      markBtn();
+    }
+    function markBtn() {
+      if (!btnEl) return;
+      btnEl.style.color = liveOk() ? '#1E8449' : '';
+      btnEl.title = liveOk() ? '\u5206\u4eab\u4e2d\uff1a\u622a\u5716\u4e0d\u6703\u518d\u8a62\u554f\uff08\u5728 Chrome \u4e0a\u65b9\u6309\u300c\u505c\u6b62\u5206\u4eab\u300d\u5373\u53ef\u7d50\u675f\uff09' : '';
+    }
+    async function openLive() {
+      if (liveOk()) return live;
+      dropLive();
+      var stream = await navigator.mediaDevices.getDisplayMedia({
+        video: { displaySurface: 'browser' }, audio: false, preferCurrentTab: true
+      });
+      var v = document.createElement('video');
+      v.muted = true; v.playsInline = true; v.srcObject = stream;
+      // keep it in the page (off screen) so Chrome keeps decoding frames
+      v.style.cssText = 'position:fixed;left:-10000px;top:0;width:320px;height:180px;opacity:0;pointer-events:none;';
+      document.body.appendChild(v);
+      await v.play();
+      live = { stream: stream, video: v };
+      stream.getVideoTracks()[0].addEventListener('ended', dropLive);
+      markBtn();
+      await wait(400);
+      return live;
+    }
+
+    var lastPartial = false;   // true when part of the map was outside the browser window
+
+    async function viaScreen(el) {
+      var cap = await openLive();
+      var v = cap.video;
+      var ctl = el.querySelector('.leaflet-control-container'), hidden = [];
+      var keepX = window.scrollX, keepY = window.scrollY;
+      try {
+        // screen capture only sees what is inside the window: bring the map into view first
+        var r0 = el.getBoundingClientRect(), W = window.innerWidth, H = window.innerHeight;
+        if (r0.top < 0 || r0.left < 0 || r0.bottom > H || r0.right > W) {
+          el.scrollIntoView({ block: r0.height > H ? 'start' : 'center', inline: r0.width > W ? 'start' : 'center' });
+        }
+        if (ctl) ctl.style.visibility = 'hidden';
+        hidden = hideOverlaps(el);
+        await wait(450);                     // let the shared video show the cleaned-up page
+        W = window.innerWidth; H = window.innerHeight;
+        var sx = v.videoWidth / W, sy = v.videoHeight / H;
+        var r = el.getBoundingClientRect();
+        var x0 = Math.max(0, r.left), y0 = Math.max(0, r.top), x1 = Math.min(W, r.right), y1 = Math.min(H, r.bottom);
+        lastPartial = (x0 > r.left + 1 || y0 > r.top + 1 || x1 < r.right - 1 || y1 < r.bottom - 1);
+        var c = document.createElement('canvas');
+        c.width = Math.round((x1 - x0) * sx); c.height = Math.round((y1 - y0) * sy);
+        c.getContext('2d').drawImage(v, x0 * sx, y0 * sy, (x1 - x0) * sx, (y1 - y0) * sy, 0, 0, c.width, c.height);
+        return await new Promise(function (ok) { c.toBlob(ok, 'image/png'); });
+      } finally {
+        if (ctl) ctl.style.visibility = '';
+        hidden.forEach(function (h) { h[0].style.visibility = h[1]; });
+        window.scrollTo(keepX, keepY);
+      }
+    }
+
+    function snap() {
+      if (busy) return;
+      busy = true;
+      btnEl.innerHTML = '\u8655\u7406\u4e2d';
+      var el = document.getElementById('map_canvas');
+      try { if (window.__annot) window.__annot.blur(); } catch (e) {}
+
+      var job = (async function () {
+        await waitTiles(el);
+        lastPartial = false;
+        return (await tilesReadable(el)) ? await viaDom(el) : await viaScreen(el);
+      })();
+
+      // hand the clipboard a promise of the image while still inside the click
+      var copied;
+      try {
+        copied = navigator.clipboard.write([new ClipboardItem({ 'image/png': job })]);
+      } catch (e) {
+        copied = Promise.reject(e);
+      }
+      copied.catch(function () {});
+
+      job.then(function (blob) {
+        return copied.then(function () { return '\u5df2\u8907\u88fd'; },
+                           function () { download(blob); return '\u5df2\u5b58\u6a94'; });
+      }).then(function (msg) {
+        // map bigger than the window: tell the user to use the enlarge button
+        btnEl.innerHTML = lastPartial ? msg + '\uff08\u53ea\u622a\u5230\u8996\u7a97\u5167\uff0c\u8acb\u5148\u6309\u300c\u653e\u5927\u300d\uff09' : msg;
+        return wait(lastPartial ? 3500 : 1200);
+      }).catch(function (e) {
+        if (!(e && e.name === 'NotAllowedError')) alert('\u622a\u5716\u5931\u6557\uff1a' + (e && e.message ? e.message : e));
+      }).then(function () {
+        btnEl.innerHTML = LABEL;
+        markBtn();
+        busy = false;
+      });
+    }
+
+    var t = setInterval(function () {
+      if (typeof map === 'undefined' || !map) return;
+      clearInterval(t);
+
+      var SnapCtl = L.Control.extend({
+        options: { position: 'topleft' },
+        onAdd: function () {
+          var box = L.DomUtil.create('div', 'leaflet-bar');
+          btnEl = L.DomUtil.create('a', '', box);
+          btnEl.href = '#';
+          btnEl.innerHTML = LABEL;
+          btnEl.style.cssText = 'width:auto;padding:0 8px;font-size:14px;font-weight:bold;';
+          L.DomEvent.disableClickPropagation(box);
+          L.DomEvent.on(btnEl, 'click', function (e) {
+            L.DomEvent.preventDefault(e);
+            snap();
+          });
+          return box;
+        }
+      });
+      new SnapCtl().addTo(map);
+    }, 300);
+  })();
+  </script>
+<!-- ===== Map screenshot button end ===== -->
+<!-- ===== Map annotation (text / arrow) start ===== -->
+<script>
+  (function () {
+    var KEY = 'mapAnnot_v1';
+    var COLORS = ['#E74C3C', '#1F6FD1', '#111111', '#1E8449', '#E67E22'];
+    var SIZES = {
+      S: { font: 13, w: 3, head: 12, label: '\u5c0f' },
+      M: { font: 17, w: 4, head: 16, label: '\u4e2d' },
+      L: { font: 23, w: 6, head: 22, label: '\u5927' }
+    };
+    var T = {
+      btn: '\u6a19\u8a3b',
+      text: '\u6587\u5b57',
+      arrow: '\u7bad\u982d',
+      circle: '\u5713\u5708',
+      undo: '\u5fa9\u539f',
+      clear: '\u5168\u90e8\u6e05\u9664',
+      clearSure: '\u78ba\u5b9a\u6e05\u9664\uff1f',
+      placeholder: '\u6587\u5b57',
+      hint: '\u6309\u300c\u6587\u5b57\u300d\u300c\u7bad\u982d\u300d\u300c\u5713\u5708\u300d\u5f8c\u53ef\u9023\u7e8c\u756b\uff0c\u518d\u6309\u4e00\u6b21\u3001Esc \u6216\u5728\u5730\u5716\u4e0a\u6309\u53f3\u9375\u7d50\u675f\u3000\u6587\u5b57\uff1a\u9ede\u5730\u5716\u653e\u7f6e\uff0cEnter \u5b8c\u6210\uff0c\u96d9\u64ca\u4fee\u6539\u3000\u7bad\u982d\uff1a\u6309\u4f4f\u62d6\u66f3\u3000\u5713\u5708\uff1a\u6309\u4f4f\u62d6\u51fa\u7bc4\u570d\uff08\u6309\u4f4f Shift \u70ba\u6b63\u5713\uff09\u3000\u7d50\u675f\u5f8c\uff1a\u9ede\u7bad\u982d\u6216\u5713\u5708\u53ef\u62d6\u7aef\u9ede\u8abf\u6574\u3001\u53f3\u9375\u522a\u9664',
+      del: '\u53f3\u9375\u522a\u9664'
+    };
+  
+    var st = { color: COLORS[0], size: 'M' };
+    var items = [];        // {type, ...}
+    var mode = null;       // 'text' | 'arrow' | 'ellipse' | null
+    var selected = null;
+    var rnd, overlay, ui = {}, clearTimer = null;
+  
+    // ---------- storage ----------
+    function save() {
+      try {
+        localStorage.setItem(KEY, JSON.stringify(items.map(function (it) {
+          return it.type === 'text'
+            ? { type: 'text', at: [it.at.lat, it.at.lng], text: it.text, color: it.color, size: it.size }
+            : { type: it.type, a: [it.a.lat, it.a.lng], b: [it.b.lat, it.b.lng], color: it.color, size: it.size };
+        })));
+      } catch (e) {}
+    }
+    function load() {
+      var arr = [];
+      try { arr = JSON.parse(localStorage.getItem(KEY) || '[]') || []; } catch (e) {}
+      arr.forEach(function (d) {
+        if (d.type === 'text') addText(L.latLng(d.at[0], d.at[1]), d.text, d.color, d.size, false);
+        else if (d.type === 'arrow') addArrow(L.latLng(d.a[0], d.a[1]), L.latLng(d.b[0], d.b[1]), d.color, d.size);
+        else if (d.type === 'ellipse') addEllipse(L.latLng(d.a[0], d.a[1]), L.latLng(d.b[0], d.b[1]), d.color, d.size);
+      });
+    }
+  
+    function esc(s) {
+      return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; });
+    }
+  
+    // ---------- text ----------
+    function textHtml(it) {
+      var z = SIZES[it.size];
+      return '<div class="annot-box" style="transform:translate(-50%,-50%);display:inline-block;white-space:pre;' +
+        'font:bold ' + z.font + 'px \'Microsoft JhengHei\',sans-serif;line-height:1.25;color:' + it.color + ';' +
+        'background:rgba(255,255,255,.92);border:2px solid ' + it.color + ';border-radius:4px;padding:1px 6px;' +
+        'box-shadow:0 1px 3px rgba(0,0,0,.25);cursor:move;outline:none;">' + esc(it.text) + '</div>';
+    }
+    function boxOf(it) { var el = it.m.getElement(); return el ? el.querySelector('.annot-box') : null; }
+    function restyleText(it) {
+      it.m.setIcon(L.divIcon({ className: '', html: textHtml(it), iconSize: null, iconAnchor: [0, 0] }));
+      wireText(it);
+    }
+    function wireText(it) {
+      var box = boxOf(it);
+      if (!box) return;
+      box.title = T.del;
+      L.DomEvent.on(box, 'dblclick', function (e) { L.DomEvent.stop(e); editText(it); });
+      L.DomEvent.on(box, 'click', function (e) { L.DomEvent.stop(e); if (!box.isContentEditable) select(it); });
+      L.DomEvent.on(box, 'contextmenu', function (e) { L.DomEvent.stop(e); removeItem(it); });
+      if (selected === it) box.style.outline = '2px dashed #555';
+    }
+    function addText(latlng, text, color, size, edit) {
+      var it = { type: 'text', at: latlng, text: text || '', color: color || st.color, size: size || st.size };
+      it.m = L.marker(latlng, {
+        pane: 'annotPane', draggable: true, keyboard: false, bubblingMouseEvents: false,
+        icon: L.divIcon({ className: '', html: textHtml(it), iconSize: null, iconAnchor: [0, 0] })
+      }).addTo(map);
+      it.m.on('dragend', function () { it.at = it.m.getLatLng(); save(); });
+      wireText(it);
+      items.push(it);
+      if (edit) editText(it, true); else save();
+      return it;
+    }
+    function editText(it, isNew) {
+      var box = boxOf(it);
+      if (!box) return;
+      select(null);
+      it.m.dragging.disable();
+      box.contentEditable = 'true';
+      box.style.cursor = 'text';
+      box.style.outline = '2px dashed #555';
+      if (isNew && !it.text) box.textContent = T.placeholder;
+      L.DomEvent.disableClickPropagation(box);
+      box.focus();
+      try {
+        var rg = document.createRange(); rg.selectNodeContents(box);
+        var sel = window.getSelection(); sel.removeAllRanges(); sel.addRange(rg);
+      } catch (e) {}
+      function done() {
+        box.removeEventListener('blur', done);
+        box.removeEventListener('keydown', key);
+        var txt = (box.innerText || '').replace(/\s+$/, '').replace(/^\s+/, '');
+        if (!txt) { removeItem(it); return; }
+        it.text = txt;
+        it.m.dragging.enable();
+        restyleText(it);
+        save();
+      }
+      function key(e) {
+        e.stopPropagation();
+        if ((e.key === 'Enter' && !e.shiftKey) || e.key === 'Escape') { e.preventDefault(); box.blur(); }
+      }
+      box.addEventListener('blur', done);
+      box.addEventListener('keydown', key);
+    }
+  
+    // ---------- arrow ----------
+    function geomArrow(it) {
+      var z = SIZES[it.size];
+      var pa = map.latLngToLayerPoint(it.a), pb = map.latLngToLayerPoint(it.b);
+      var dx = pb.x - pa.x, dy = pb.y - pa.y, len = Math.sqrt(dx * dx + dy * dy) || 1;
+      var ux = dx / len, uy = dy / len, h = Math.min(z.head, len * 0.6), wd = h * 0.55;
+      var base = L.point(pb.x - ux * h, pb.y - uy * h);
+      var left = L.point(base.x - uy * wd, base.y + ux * wd), right = L.point(base.x + uy * wd, base.y - ux * wd);
+      var end = map.layerPointToLatLng(L.point(base.x + ux * 1, base.y + uy * 1));
+      it.halo.setLatLngs([it.a, end]);
+      it.line.setLatLngs([it.a, end]);
+      it.head.setLatLngs([it.b, map.layerPointToLatLng(left), map.layerPointToLatLng(right)]);
+    }
+    function styleShape(it) {
+      var z = SIZES[it.size];
+      it.halo.setStyle({ weight: z.w + 4 });
+      if (it.type === 'arrow') {
+        it.line.setStyle({ color: it.color, weight: z.w });
+        it.head.setStyle({ color: it.color, fillColor: it.color });
+      } else {
+        it.ring.setStyle({ color: it.color, weight: z.w });
+      }
+      geom(it);
+    }
+    function geom(it) { if (it.type === 'arrow') geomArrow(it); else geomEllipse(it); }
+    function wireShape(it) {
+      it.layers.forEach(function (ly) {
+        ly.on('click', function (e) { L.DomEvent.stop(e); select(it); });
+        ly.on('contextmenu', function (e) { L.DomEvent.stop(e); removeItem(it); });
+      });
+      items.push(it);
+      save();
+    }
+    function addArrow(a, b, color, size, temp) {
+      var it = { type: 'arrow', a: a, b: b, color: color || st.color, size: size || st.size };
+      var z = SIZES[it.size], common = { renderer: rnd, bubblingMouseEvents: false, interactive: !temp };
+      it.halo = L.polyline([a, b], L.extend({ color: '#fff', opacity: 0.85, weight: z.w + 4, lineCap: 'round' }, common)).addTo(map);
+      it.line = L.polyline([a, b], L.extend({ color: it.color, opacity: 1, weight: z.w, lineCap: 'round' }, common)).addTo(map);
+      it.head = L.polygon([b, b, b], L.extend({ color: it.color, fillColor: it.color, fillOpacity: 1, opacity: 1, weight: 2, lineJoin: 'miter' }, common)).addTo(map);
+      it.layers = [it.halo, it.line, it.head];
+      geomArrow(it);
+      if (!temp) wireShape(it);
+      return it;
+    }
+  
+    // ---------- ellipse (drag a box; the ellipse fits inside it and scales with the map) ----------
+    function geomEllipse(it) {
+      var pa = map.latLngToLayerPoint(it.a), pb = map.latLngToLayerPoint(it.b);
+      var cx = (pa.x + pb.x) / 2, cy = (pa.y + pb.y) / 2;
+      var rx = Math.max(Math.abs(pb.x - pa.x) / 2, 2), ry = Math.max(Math.abs(pb.y - pa.y) / 2, 2), pts = [];
+      for (var i = 0; i < 120; i++) {
+        var t = i / 120 * Math.PI * 2;
+        pts.push(map.layerPointToLatLng(L.point(cx + rx * Math.cos(t), cy + ry * Math.sin(t))));
+      }
+      it.halo.setLatLngs(pts);
+      it.ring.setLatLngs(pts);
+    }
+    function addEllipse(a, b, color, size, temp) {
+      var it = { type: 'ellipse', a: a, b: b, color: color || st.color, size: size || st.size };
+      var z = SIZES[it.size], common = { renderer: rnd, bubblingMouseEvents: false, interactive: !temp, fill: false, smoothFactor: 0 };
+      it.halo = L.polygon([a, b, a], L.extend({ color: '#fff', opacity: 0.85, weight: z.w + 4 }, common)).addTo(map);
+      it.ring = L.polygon([a, b, a], L.extend({ color: it.color, opacity: 1, weight: z.w }, common)).addTo(map);
+      it.layers = [it.halo, it.ring];
+      geomEllipse(it);
+      if (!temp) wireShape(it);
+      return it;
+    }
+    function dropArrowLayers(it) {
+      it.layers.forEach(function (ly) { map.removeLayer(ly); });
+    }
+    function handle(latlng, onMove) {
+      var m = L.marker(latlng, {
+        pane: 'annotPane', draggable: true, keyboard: false, bubblingMouseEvents: false,
+        icon: L.divIcon({ className: '', iconSize: [14, 14], iconAnchor: [7, 7],
+          html: '<div style="width:14px;height:14px;border-radius:50%;background:#fff;border:2px solid #333;box-sizing:border-box;cursor:move;"></div>' })
+      }).addTo(map);
+      m.on('drag', function () { onMove(m.getLatLng()); });
+      m.on('dragend', save);
+      return m;
+    }
+  
+    // ---------- selection ----------
+    function select(it) {
+      if (selected === it) return;
+      if (selected) {
+        if (selected.type === 'text') { var b = boxOf(selected); if (b) b.style.outline = 'none'; }
+        else if (selected.handles) { selected.handles.forEach(function (h) { map.removeLayer(h); }); selected.handles = null; }
+      }
+      selected = it;
+      if (!it) return;
+      if (it.type === 'text') { var bx = boxOf(it); if (bx) bx.style.outline = '2px dashed #555'; }
+      else {
+        it.handles = [
+          handle(it.a, function (p) { it.a = p; geom(it); }),
+          handle(it.b, function (p) { it.b = p; geom(it); })
+        ];
+      }
+      st.color = it.color; st.size = it.size; paintBar();
+    }
+    function removeItem(it) {
+      if (selected === it) select(null);
+      if (it.type === 'text') map.removeLayer(it.m); else dropArrowLayers(it);
+      var i = items.indexOf(it);
+      if (i >= 0) items.splice(i, 1);
+      save();
+    }
+    function applyStyle() {
+      if (!selected) return;
+      selected.color = st.color; selected.size = st.size;
+      if (selected.type === 'text') restyleText(selected); else styleShape(selected);
+      save();
+    }
+  
+    // ---------- placing (transparent layer over the map so the page's own map clicks don't fire) ----------
+    function setMode(m) {
+      mode = (mode === m) ? null : m;
+      if (overlay) { overlay.remove(); overlay = null; }
+      paintBar();
+      if (!mode) return;
+      select(null);
+      var cont = map.getContainer();
+      overlay = document.createElement('div');
+      overlay.style.cssText = 'position:absolute;left:0;top:0;right:0;bottom:0;z-index:750;cursor:crosshair;touch-action:none;';
+      cont.appendChild(overlay);
+      var start = null, temp = null;
+      function pt(e) { var r = cont.getBoundingClientRect(); return L.point(e.clientX - r.left, e.clientY - r.top); }
+      // circle with Shift held: make the box square
+      function endPt(e) {
+        var p = pt(e);
+        if (mode !== 'ellipse' || !e.shiftKey || !start) return p;
+        var dx = p.x - start.x, dy = p.y - start.y, d = Math.max(Math.abs(dx), Math.abs(dy));
+        return L.point(start.x + (dx < 0 ? -d : d), start.y + (dy < 0 ? -d : d));
+      }
+      overlay.addEventListener('pointerdown', function (e) {
+        if (e.button !== 0) return;
+        e.preventDefault(); e.stopPropagation();
+        if (mode === 'text') {
+          var ll = map.containerPointToLatLng(pt(e));
+          // finish the text being typed, then start a new one (mode stays on)
+          if (document.activeElement && document.activeElement.isContentEditable) document.activeElement.blur();
+          addText(ll, '', null, null, true);
+          return;
+        }
+        start = pt(e);
+        try { overlay.setPointerCapture(e.pointerId); } catch (x) {}
+      });
+      overlay.addEventListener('pointermove', function (e) {
+        if (!start) return;
+        var p = endPt(e);
+        if (start.distanceTo(p) < 8) return;
+        var a = map.containerPointToLatLng(start), b = map.containerPointToLatLng(p);
+        if (!temp) temp = (mode === 'ellipse' ? addEllipse : addArrow)(a, b, null, null, true);
+        else { temp.a = a; temp.b = b; geom(temp); }
+      });
+      overlay.addEventListener('pointerup', function (e) {
+        if (!start) return;
+        var p = endPt(e), s = start;
+        start = null;
+        if (temp) { dropArrowLayers(temp); temp = null; }
+        if (s.distanceTo(p) < 8) return;          // too short: keep waiting for a drag
+        var a = map.containerPointToLatLng(s), b = map.containerPointToLatLng(p);
+        if (mode === 'ellipse') addEllipse(a, b); else addArrow(a, b);   // mode stays on: keep drawing
+      });
+      overlay.addEventListener('contextmenu', function (e) { e.preventDefault(); e.stopPropagation(); setMode(null); });
+      overlay.addEventListener('mousedown', function (e) { e.stopPropagation(); });
+    }
+  
+    // ---------- toolbar ----------
+    function paintBar() {
+      if (!ui.bar) return;
+      ui.textBtn.style.background = mode === 'text' ? '#F9E79F' : '#fff';
+      ui.arrowBtn.style.background = mode === 'arrow' ? '#F9E79F' : '#fff';
+      ui.circleBtn.style.background = mode === 'ellipse' ? '#F9E79F' : '#fff';
+      ui.swatches.forEach(function (s) {
+        s.style.boxShadow = s.dataset.c === st.color ? '0 0 0 2px #fff, 0 0 0 4px #333' : 'none';
+      });
+      ui.sizeBtns.forEach(function (b) {
+        b.style.background = b.dataset.s === st.size ? '#D6EAF8' : '#fff';
+      });
+    }
+    function mkBtn(label, fn, title) {
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.textContent = label;
+      if (title) b.title = title;
+      b.style.cssText = 'font:13px "Microsoft JhengHei",sans-serif;padding:2px 7px;border:1px solid #999;border-radius:3px;background:#fff;cursor:pointer;white-space:nowrap;';
+      b.onclick = function (e) { e.preventDefault(); fn(); };
+      return b;
+    }
+    function buildBar(box) {
+      var bar = document.createElement('div');
+      bar.style.cssText = 'display:none;align-items:center;gap:5px;flex-wrap:wrap;background:#fff;border:2px solid rgba(0,0,0,.2);' +
+        'border-radius:4px;padding:4px 6px;margin-left:4px;max-width:520px;';
+      ui.textBtn = mkBtn(T.text, function () { setMode('text'); });
+      ui.arrowBtn = mkBtn(T.arrow, function () { setMode('arrow'); });
+      ui.circleBtn = mkBtn(T.circle, function () { setMode('ellipse'); });
+      bar.appendChild(ui.textBtn); bar.appendChild(ui.arrowBtn); bar.appendChild(ui.circleBtn);
+      var sep = function () { var s = document.createElement('span'); s.style.cssText = 'width:1px;height:18px;background:#ccc;'; return s; };
+      bar.appendChild(sep());
+      ui.swatches = COLORS.map(function (c) {
+        var s = document.createElement('span');
+        s.dataset.c = c;
+        s.style.cssText = 'width:16px;height:16px;border-radius:50%;background:' + c + ';cursor:pointer;display:inline-block;';
+        s.onclick = function () { st.color = c; paintBar(); applyStyle(); };
+        bar.appendChild(s);
+        return s;
+      });
+      bar.appendChild(sep());
+      ui.sizeBtns = ['S', 'M', 'L'].map(function (k) {
+        var b = mkBtn(SIZES[k].label, function () { st.size = k; paintBar(); applyStyle(); });
+        b.dataset.s = k;
+        bar.appendChild(b);
+        return b;
+      });
+      bar.appendChild(sep());
+      bar.appendChild(mkBtn(T.undo, function () { if (items.length) removeItem(items[items.length - 1]); }));
+      var clr = mkBtn(T.clear, function () {
+        if (clr.dataset.armed) {
+          clearTimeout(clearTimer); delete clr.dataset.armed; clr.textContent = T.clear; clr.style.color = '';
+          items.slice().forEach(removeItem);
+          return;
+        }
+        clr.dataset.armed = '1'; clr.textContent = T.clearSure; clr.style.color = '#C0392B';
+        clearTimer = setTimeout(function () { delete clr.dataset.armed; clr.textContent = T.clear; clr.style.color = ''; }, 3000);
+      });
+      bar.appendChild(clr);
+      var hint = document.createElement('div');
+      hint.textContent = T.hint;
+      hint.style.cssText = 'flex-basis:100%;font:12px "Microsoft JhengHei",sans-serif;color:#666;';
+      bar.appendChild(hint);
+      ui.bar = bar;
+      box.appendChild(bar);
+      paintBar();
+    }
+  
+    var poll = setInterval(function () {
+      if (typeof map === 'undefined' || !map || typeof L === 'undefined') return;
+      clearInterval(poll);
+  
+      var pane = map.createPane('annotPane');
+      pane.style.zIndex = 650;
+      rnd = L.svg({ pane: 'annotPane' });
+  
+      var Ctl = L.Control.extend({
+        options: { position: 'topleft' },
+        onAdd: function () {
+          var box = L.DomUtil.create('div', '');
+          box.style.cssText = 'display:flex;align-items:flex-start;';
+          var bar0 = L.DomUtil.create('div', 'leaflet-bar', box);
+          var a = L.DomUtil.create('a', '', bar0);
+          a.href = '#';
+          a.innerHTML = T.btn;
+          a.style.cssText = 'width:auto;padding:0 8px;font-size:14px;font-weight:bold;';
+          ui.mainBtn = a;
+          buildBar(box);
+          L.DomEvent.disableClickPropagation(box);
+          L.DomEvent.disableScrollPropagation(box);
+          L.DomEvent.on(a, 'click', function (e) {
+            L.DomEvent.preventDefault(e);
+            var open = ui.bar.style.display === 'none';
+            ui.bar.style.display = open ? 'flex' : 'none';
+            a.style.background = open ? '#F9E79F' : '';
+            if (!open) { setMode(null); select(null); }
+          });
+          return box;
+        }
+      });
+      new Ctl().addTo(map);
+  
+      map.on('zoomend viewreset', function () {
+        items.forEach(function (it) { if (it.type !== 'text') geom(it); });
+      });
+      map.on('click', function () { select(null); });
+      document.addEventListener('keydown', function (e) {
+        if (e.key === 'Escape' && mode) setMode(null);
+        if ((e.key === 'Delete') && selected && !(document.activeElement && document.activeElement.isContentEditable)) removeItem(selected);
+      });
+      // the screenshot button calls this to drop selection outlines / handles before capturing
+      window.__annot = {
+        blur: function () {
+          setMode(null);
+          if (document.activeElement && document.activeElement.isContentEditable) document.activeElement.blur();
+          select(null);
+        }
+      };
+      load();
+    }, 300);
+  })();
+  </script>
+  <!-- ===== Map annotation (text / arrow) end ===== -->
 
 </body>
 
