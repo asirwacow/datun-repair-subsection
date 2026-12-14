@@ -4624,60 +4624,49 @@ reverseAddress.value =
 
 // 全域變數，用來儲存經由 FileReader 解析後的 CSV 陣列資料數值
 // 自動載入 CSV
-function loadDefaultCsv(){
 
-    fetch("data.csv")
-    .then(response => response.text())
-    .then(text => {
+  // GitHub Raw CSV: main branch always retrieves the latest committed version.
+  const ONLINE_CSV_URLS = {
+    data: 'https://raw.githubusercontent.com/asirwacow/TPC-CSV-Database/main/data.csv',
+    tree: 'https://raw.githubusercontent.com/asirwacow/TPC-CSV-Database/main/tree.csv',
+    ndcis: 'https://raw.githubusercontent.com/asirwacow/TPC-CSV-Database/main/NDCIS.csv'
+  };
+  async function fetchOnlineCsv(kind, encoding) {
+    const response = await fetch(ONLINE_CSV_URLS[kind], {cache:'no-store'});
+    if (!response.ok) throw new Error('HTTP ' + response.status);
+    const buffer = await response.arrayBuffer();
+    const bytes = new Uint8Array(buffer);
+    const head = new TextDecoder('utf-8').decode(bytes.slice(0, 500)).trimStart();
+    if (/^(<!doctype html|<html|<head|<body)/i.test(head))
+      throw new Error('伺服器回傳 HTML，而不是 CSV');
+    // Prefer UTF-8 for GitHub files; fall back to Big5 for older Excel ANSI exports.
+    let text = new TextDecoder('utf-8', {fatal:false}).decode(buffer);
+    if (text.includes('\uFFFD') && encoding && encoding.toLowerCase() !== 'utf-8') {
+      text = new TextDecoder(encoding).decode(buffer);
+    }
+    return text.replace(/^\uFEFF/, '');
+  }
+  function onlineCsvError(statusId, label, error) {
+    console.error(label + ' 線上載入失敗:', error);
+    const el = document.getElementById(statusId);
+    if (el) {
+      el.textContent = label + ' 線上讀取失敗，請手動選擇 CSV（可能是 GitHub Raw 網址或網路／權限限制）';
+      el.style.color = 'red';
+    }
+  }
 
-        var lines = text.split(/\r\n|\n/);
-
-        globalCsvDatabase = [];
-
-        var headers = lines[0].split(",");
-
-        for(var i=1;i<lines.length;i++){
-
-            if(!lines[i].trim()) continue;
-
-            var row = lines[i].split(",");
-
-            var obj = {};
-
-            for(var j=0;j<headers.length;j++){
-
-                obj[headers[j].trim()] =
-                    row[j] ?
-                    row[j].trim() :
-                    "";
-
-            }
-
-            globalCsvDatabase.push(obj);
-
-        }
-
-  document.getElementById("csvLoadStatus").innerHTML =
-"已成功載入 " +
-globalCsvDatabase.length.toLocaleString() +
-" 筆歷史事故紀錄！目前相符 0 筆";
-
-document.getElementById("csvLoadStatus").style.color =
-"#27AE60";
-
-    })
-    .catch(function(err){
-
-        document.getElementById(
-            "csvLoadStatus"
-        ).innerHTML =
-        "尚未載入 data.csv";
-
-        console.log(err);
-
-    });
-
-}
+async function loadDefaultCsv(){
+    try {
+      const text = await fetchOnlineCsv('data', 'big5');
+      const parsed = Papa.parse(text, { header: true, skipEmptyLines: true });
+      if (!parsed.data.length || !parsed.meta.fields || parsed.meta.fields.length < 2)
+        throw new Error('DATA CSV 格式不正確');
+      globalCsvDatabase = parsed.data;
+      const status = document.getElementById('csvLoadStatus');
+      status.textContent = '線上載入 ' + globalCsvDatabase.length.toLocaleString() + ' 筆，查詢 0 筆';
+      status.style.color = '#27AE60';
+    } catch (error) { onlineCsvError('csvLoadStatus', 'DATA', error); }
+  }
 
 // 原本的資料庫
 var omsMode = false;
@@ -5111,40 +5100,13 @@ function loadTreeCsv(input){
     });
 }
 
-function loadDefaultTreeCsv(){
-    fetch("tree.csv")
-    .then(function(response){
-        if(!response.ok){
-            throw new Error(
-                "找不到 tree.csv"
-            );
-        }
-
-        return response.text();
-    })
-    .then(function(text){
-        var result = Papa.parse(text,{
-            skipEmptyLines:true
-        });
-
-        buildTreeDatabase(result.data);
-    })
-    .catch(function(error){
-        console.log(error);
-
-        var status =
-            document.getElementById(
-                "treeStatus"
-            );
-
-        if(status){
-            status.innerHTML =
-                "尚未載入 tree.csv";
-
-            status.style.color = "red";
-        }
-    });
-}
+async function loadDefaultTreeCsv(){
+    try {
+      const text = await fetchOnlineCsv('tree', 'utf-8');
+      const result = Papa.parse(text, { skipEmptyLines: true });
+      buildTreeDatabase(result.data);
+    } catch (error) { onlineCsvError('treeStatus', 'TREE', error); }
+  }
 
 function buildTreeDatabase(rows){
     treeDatabase = [];
@@ -5662,6 +5624,22 @@ document.getElementById(
     resetTreeResult();
 }
 
+
+
+  async function loadDefaultNDCIS(){
+    try {
+      const text = await fetchOnlineCsv('ndcis', 'big5');
+      const parsed = Papa.parse(text, { header: true, skipEmptyLines: true });
+      if (!parsed.data.length || !parsed.meta.fields || parsed.meta.fields.length < 2)
+        throw new Error('NDCIS CSV 格式不正確');
+      ndcisDatabase = parsed.data;
+      ndcisSearchResults = [];
+      const status = document.getElementById('ndcisStatus');
+      status.textContent = '線上載入 ' + ndcisDatabase.length.toLocaleString() + ' 筆，查詢 0 筆';
+      status.style.color = '#28a745';
+      searchNDCIS();
+    } catch (error) { onlineCsvError('ndcisStatus', 'NDCIS', error); }
+  }
 
 function loadNDCIS(input){
 
@@ -8330,7 +8308,7 @@ async function triggerFolderAutoLoad() {
     }
 
     if (loadedFiles.length === 0) {
-      alert('在選取的資料夾中找不到 user.csv、data.csv、tree.csv、NDCIS.csv');
+      alert('在選取的資料夾中找不到 user.csv');
     } else {
       console.log('已自動載入：', loadedFiles.join(', '));
     }
@@ -8429,6 +8407,8 @@ setTimeout(function(){
 },500);
 
 loadDefaultCsv();
+loadDefaultTreeCsv();
+loadDefaultNDCIS();
 
 ">
 	<B>_______________________________________________________________台中區處web圖資下載______________________________________________________________</B><br>
@@ -13617,6 +13597,8 @@ function clearDataOms(){
     window.addEventListener('load', autoDismissGoogleMapsError);
 })();
 </script>
+
+
 
 
 </body>
