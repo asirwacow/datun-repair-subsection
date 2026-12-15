@@ -7055,9 +7055,7 @@ statusText.style.color = "#27AE60";
 	custNoSearchInput.addEventListener(
     'input',
     debounce(function(){
-        updateServiceArea(
-            this.value.trim()
-        );
+        updateServiceArea(this.value.trim(), tpcSearchInput.value.trim());
         executeCustNoSearch();
     }, 300)
 );
@@ -7402,9 +7400,10 @@ if(treeBox){
 }
 
 renderResults(results);
+if (!results.length) updateServiceArea("", keyword);
 }
 
-function updateServiceArea(custNo){
+function updateServiceArea(custNo, tpc){
 
     var obj =
         document.getElementById(
@@ -7415,8 +7414,8 @@ function updateServiceArea(custNo){
 
     obj.innerHTML = "";
 
-custNo = String(custNo)
-    .replace(/\D/g,"");
+custNo = String(custNo || "").replace(/\D/g,"");
+if (!custNo) { updateUserTpcArea(tpc || ""); return; }
 
 var code4 =
     custNo.substring(0,4);
@@ -7713,7 +7712,15 @@ clearUserSearchFields(
 
     // 3. 渲染搜尋結果至表格
 function renderResults(results) {
-
+    var label = document.getElementById("serviceAreaLabel");
+    // 顯示查詢結果首筆轄區；點選定位後則以該筆重新判斷。
+    if (results.length > 0) {
+        updateServiceArea(results[0].raw[2], results[0].raw[0]);
+    } else if (label) {
+        var typedNo = document.getElementById("custNoSearchInput").value;
+        var typedTpc = document.getElementById("tpcSearchInput").value;
+        updateServiceArea(typedNo, typedTpc);
+    }
     resultsTableBody.innerHTML = '';
 
     if (results.length === 0) {
@@ -7789,9 +7796,8 @@ document.getElementById(
 	document.getElementById(
     "custNoSearchInput"
 ).value = custNo;
-updateServiceArea(custNo);
-
-executeCustNoSearch();
+updateServiceArea(custNo, tpc);
+if (custNo) executeCustNoSearch();
 	
 	
 
@@ -9191,6 +9197,7 @@ document.getElementById('addressSearchInput').value='';
 document.getElementById('tpcSearchInput').value='';
 document.getElementById('custNoSearchInput').value='';
 document.getElementById('custNameSearchInput').value='';
+document.getElementById('serviceAreaLabel').textContent='';
 
 var tbody=document.querySelector('#searchResultsTable tbody');
 if(tbody){
@@ -13559,9 +13566,9 @@ function clearDataOms(){
     }
     function wait(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
 
-    // base-map tiles on the map
+    // base-map tiles and overlay images on the map
     function mapImages(el) {
-      return el.querySelectorAll('img.leaflet-tile');
+      return el.querySelectorAll('img.leaflet-tile, img.leaflet-image-layer');
     }
 
     // wait for images to finish loading (max 6 s) so the shot has no grey holes
@@ -13575,7 +13582,7 @@ function clearDataOms(){
     }
 
     // every image server on the map must allow cross-site reading, otherwise the DOM method
-    // silently drops that layer (use screen capture if any map tile server disallows it)
+    // silently drops that layer (use screen capture when a layer does not allow it)
     async function tilesReadable(el) {
       var seen = {}, list = mapImages(el);
       for (var i = 0; i < list.length; i++) {
@@ -13773,6 +13780,7 @@ function clearDataOms(){
   })();
   </script>
 <!-- ===== Map screenshot button end ===== -->
+
 <!-- ===== Map annotation (text / arrow) start ===== -->
 <script>
   (function () {
