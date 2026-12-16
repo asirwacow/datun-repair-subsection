@@ -5864,81 +5864,27 @@ function filterDataExactTPC(tpc){
 // 請在您原本的 function queryByGPS(座標...) 的最末端，手動加入下面這行程式碼：
 // if (typeof searchTpcInCsv === "function" && TPC) { searchTpcInCsv(TPC); }
 
-function copyAddressFromRow(address, tpc,oms){
-var shortAddress = address;
-
-shortAddress =
-address.replace(
-    /[０-９0-9].*$/,
-    ""
-);
-
-    document.getElementById("addressSearchInput").value = address;
-
-    document.getElementById("tpcSearchInput").value = tpc;
-
-  document.getElementById(
-    "currentSearchTpc"
-).value =
-    tpc;
-
-    txtTPC.value = tpc;
-	
-clearAndFillNdcisAddress(
-    address,
- oms
-);
-
-
-
-   if(tpc){
-
-    txtTPC.value = tpc;
-
-    queryByTPC(tpc);
-
-    setTimeout(function(){
-
-        filterDataExactTPC(tpc);
-
-    },1500);
-
-        setTimeout(function(){
-
-var shortAddress = address;
-
-shortAddress =
-shortAddress.replace(
-    /[０-９0-9]+號.*$/,
-    ""
-);
-
-document.getElementById(
-    "addressSearchInput"
-).value = shortAddress;
-
-            document.getElementById(
-                "txtAddressSearch"
-            ).value = shortAddress;
-
-            document.getElementById(
-                "reverseAddress"
-            ).value = shortAddress;
-
-            txtTPC.value = tpc;
-
-        },1000);
-
-        filterDataExactTPC(tpc);
-
-        document.getElementById("tpcSearchInput")
-        .dispatchEvent(new Event("input"));
-    }
+function copyAddressFromRow(address,tpc,oms){
+  var original = window.dataCombinedResults || [];
+  var tpc9 = String(tpc).trim().toUpperCase().replace(/\s/g,'').slice(0,9);
+  var related = original.filter(function(row){
+    var k=Object.keys(row)[0];
+    return String(row[k]||'').trim().toUpperCase().replace(/\s/g,'').slice(0,9)===tpc9;
+  });
+  var ids=['currentSearchTpc','accidentTypeSearch','accidentAddressSearch','acceptDateSearch','feederSearch','customerNameSearch','omsSearch','accidentCountSearch','linePatrolSearch'];
+  var saved={}; ids.forEach(function(id){saved[id]=document.getElementById(id).value;});
+  txtTPC.value=tpc;
+  document.getElementById('addressSearchInput').value=address;
+  clearAndFillNdcisAddress(address,oms);
+  try {queryByTPC(tpc);} finally {
+    ids.forEach(function(id){document.getElementById(id).value=saved[id];});
+    updateDataTpcArea(saved.currentSearchTpc);
+    showAccidentResult(related);
+    document.getElementById('csvResultPanel').style.display='block';
+    document.getElementById('defaultCsvTable').style.display='none';
+    document.getElementById('csvLoadStatus').textContent='已載入 '+globalCsvDatabase.length.toLocaleString()+' 筆資料，目前搜尋 '+related.length.toLocaleString()+' 筆（定位圖號前9碼）';
+  }
 }
-
-
-
-
 function searchAccidentType(){
 
     document.getElementById(
@@ -6271,55 +6217,16 @@ function searchOms(){
     showAccidentResult(matchRecords);
 }
 
-function getDataAccidentCounts(){
-
-    var groups = Object.create(null);
-
-    globalCsvDatabase.forEach(function(item, index){
-
-        var keys = Object.keys(item);
-
-        var tpc = String(
-            item[keys[0]] || ""
-        )
-        .trim()
-        .toUpperCase()
-        .replace(/\s/g, "");
-
-        if(tpc.length < 9) return;
-
-        var tpc9 = tpc.substring(0, 9);
-
-        var oms = String(
-            item[keys[2]] || ""
-        )
-        .trim()
-        .toUpperCase()
-        .replace(/\s/g, "");
-
-        if(!groups[tpc9]){
-            groups[tpc9] = new Set();
-        }
-
-        // 相同 OMS 只計算一次
-        // OMS 空白時，每筆資料各計算一次
-        var accidentId = oms
-            ? "OMS:" + oms
-            : "ROW:" + index;
-
-        groups[tpc9].add(accidentId);
-
-    });
-
-    var counts = Object.create(null);
-
-    Object.keys(groups).forEach(function(tpc9){
-
-        counts[tpc9] = groups[tpc9].size;
-
-    });
-
-    return counts;
+function getDataAccidentCounts(records){
+  var counts=Object.create(null);
+  records.forEach(function(item){
+    var keys=Object.keys(item);
+    var tpc=String(item["圖號座標"]||item[keys[0]]||"").trim().toUpperCase().replace(/\s/g,"");
+    if(tpc.length<9)return;
+    var key=tpc.substring(0,9);
+    counts[key]=(counts[key]||0)+1;
+  });
+  return counts;
 }
 
 function searchCombined(){
@@ -6386,11 +6293,6 @@ var customerKeyword =
     .replace(/\s/g,"")
     .toUpperCase();
 
-var accidentCounts =
-    countKeyword !== ""
-    ? getDataAccidentCounts()
-    : null;
-
 if(
     omsKeyword === "" &&
     tpcKeyword === "" &&
@@ -6402,6 +6304,7 @@ if(
 countKeyword === "" &&
 linePatrolKeyword === ""
 ){
+    window.dataCombinedResults=[];
     document.getElementById(
         "csvResultPanel"
     ).style.display = "none";
@@ -6415,7 +6318,7 @@ linePatrolKeyword === ""
 
 
 
-    var matchRecords =
+    var baseRecords =
         globalCsvDatabase.filter(function(item){
 
             var keys = Object.keys(item);
@@ -6526,27 +6429,6 @@ var omsMatch =
         omsValue === omsKeyword
     );
 	
-	var rowTpc9 = String(
-    item[keys[0]] || ""
-)
-.trim()
-.toUpperCase()
-.replace(/\s/g, "")
-.substring(0, 9);
-
-var accidentCount =
-    accidentCounts
-    ? (accidentCounts[rowTpc9] || 0)
-    : 0;
-
-var countMatch =
-    countKeyword === "" ||
-    (
-        /^[1-9]\d*$/.test(countKeyword) &&
-        accidentCount === Number(countKeyword)
-    );
-	
-	
 	var linePatrolValue = String(
     item["線巡人員"] ||
     item[keys[18]] ||
@@ -6588,10 +6470,18 @@ return (
     feederMatch &&
     customerMatch &&
     omsMatch &&
-    countMatch &&
     linePatrolMatch
 );
         });
+
+    // First filter other conditions, then count matching TPC prefixes in that subset.
+    var counts=getDataAccidentCounts(baseRecords);
+    var matchRecords=countKeyword==="" ? baseRecords : baseRecords.filter(function(item){
+      if(!/^[1-9]\d*$/.test(countKeyword))return false;
+      var keys=Object.keys(item);
+      var tpc=String(item["圖號座標"]||item[keys[0]]||"").trim().toUpperCase().replace(/\s/g,"").substring(0,9);
+      return (counts[tpc]||0)===Number(countKeyword);
+    });
 
     document.getElementById("csvLoadStatus").innerHTML =
         "已載入 " +
@@ -6603,7 +6493,8 @@ return (
     document.getElementById("csvLoadStatus").style.color =
         "#27AE60";
 
-   showAccidentResult(matchRecords);
+   window.dataCombinedResults=matchRecords.slice();
+    showAccidentResult(matchRecords);
 
 return matchRecords;
 }
@@ -10195,20 +10086,7 @@ column-gap:8px;
 
 <input type="text"
 id="currentSearchTpc"
-oninput="
-var v=this.value.toUpperCase().trim();
-
-updateDataTpcArea(v);
-
-if(v.length>=6){
-    searchTpcInCsv(v);
-}
-
-if(v.length>=9){
-    searchTpcInCsv(v);
-}
-
-"
+oninput="updateDataTpcArea(this.value.trim()); debounceSearchCombined();"
 >
 
 <span id="dataTpcAreaLabel"
@@ -10232,19 +10110,7 @@ margin-left:8px;
 <input
 type="text"
 id="accidentTypeSearch"
-oninput="
-if(this.value.trim()===''){
-    document.getElementById('csvLoadStatus').innerHTML =
-    '已載入 ' +
-    globalCsvDatabase.length.toLocaleString() +
-    ' 筆資料，目前搜尋 0 筆';
-    document.getElementById('csvResultPanel').style.display='none';
-    document.getElementById('defaultCsvTable').style.display='';
-}else{
-    document.getElementById('defaultCsvTable').style.display='none';
-    debounceSearchCombined();
-}
-"
+oninput="debounceSearchCombined();"
 style="padding:5px;width:260px;"
 placeholder="樹、鳥、鼠、孔、水、電纜、故障、饋線名稱"
 />
@@ -10358,7 +10224,7 @@ setTimeout(function() {
 }, 2000);
 "
 
-onpaste="setTimeout(searchOms,50)"
+onpaste="setTimeout(debounceSearchCombined,50)"
 />
 
 <label style="font-weight:bold;color:#2C3E50;margin-left:8px;">
@@ -13566,7 +13432,7 @@ function clearDataOms(){
     }
     function wait(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
 
-    // base-map tiles and overlay images on the map
+    // base-map tiles and overlay images (feeder WMS) on the map
     function mapImages(el) {
       return el.querySelectorAll('img.leaflet-tile, img.leaflet-image-layer');
     }
@@ -13582,7 +13448,7 @@ function clearDataOms(){
     }
 
     // every image server on the map must allow cross-site reading, otherwise the DOM method
-    // silently drops that layer (use screen capture when a layer does not allow it)
+    // silently drops that layer (the GeoServer feeder layer does not allow it -> use screen capture)
     async function tilesReadable(el) {
       var seen = {}, list = mapImages(el);
       for (var i = 0; i < list.length; i++) {
@@ -13780,7 +13646,257 @@ function clearDataOms(){
   })();
   </script>
 <!-- ===== Map screenshot button end ===== -->
-
+<!-- ===== GeoOMS feeder WMS layer start ===== -->
+<script>
+  (function () {
+    var WMS = 'http://10.209.220.230/geoserver105/wms';
+    var CAPS = 'http://10.209.220.230/geoserver105/xtpc/wms?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetCapabilities';
+    var KEY = 'feederWmsState_v2';
+  
+    var T = {
+      btn: '\u994b\u7dda',
+      opacity: '\u900f\u660e\u5ea6',
+      loading: '\u8f09\u5165\u4e2d\u2026',
+      fail: '\u8b80\u53d6\u5931\u6557\uff0c\u8acb\u6aa2\u67e5\u5716\u5c64\u4ee3\u78bc',
+      badName: '\u770b\u4e0d\u51fa\u5716\u5c64\u4ee3\u78bc',
+      add: '\u52a0\u5165',
+      caps: '\u5716\u5c64\u6e05\u55ae',
+      ph: 'pgOMS \u6216 \u4e2d\u6587\uff0cpgOMS',
+      remove: '\u79fb\u9664',
+      none: '\u6c92\u6709\u52fe\u9078\u5716\u5c64',
+      capsFail: '\u6e05\u55ae\u8b80\u4e0d\u5230\uff08\u4f3a\u670d\u5668\u672a\u958b CORS\uff09\uff0c\u5df2\u5728\u65b0\u5206\u9801\u958b\u555f\uff0c\u8acb\u627e <Name>'
+    };
+  
+    var st = {
+      on: true, open: false, opacity: 0.85,
+      // draw order: first = bottom
+      layers: [
+        { name: 'xtpc:pgHLVPIPE',   title: '\u9ad8\u4f4e\u58d3\u7ba1\u8def\u5716', on: false },
+        { name: 'xtpc:pgOHS',       title: '\u67b6\u7a7a\u5716', on: false },
+        { name: 'xtpc:pg11KVHVOH',  title: '11.4KV\u9ad8\u58d3\u67b6\u7a7a\u7dda\u8def\u5716', on: false },
+        { name: 'xtpc:pgOMS',       title: '\u914d\u96fb\u7cfb\u7d71\u5716', on: true },
+        { name: 'xtpc:pgSLS',       title: '\u8def\u71c8\u7cfb\u7d71\u5716', on: false },
+        { name: 'xtpc:pgFlowSl',    title: '\u8def\u71c8\u7cfb\u7d71\u96fb\u6d41\u5716', on: false },
+        { name: 'xtpc:pgFlowHv',    title: '\u96fb\u6d41\u65b9\u5411', on: false }
+      ]
+    };
+    try {
+      var saved = JSON.parse(localStorage.getItem(KEY) || 'null');
+      if (saved && saved.layers) st = saved;
+    } catch (e) {}
+    function save() { try { localStorage.setItem(KEY, JSON.stringify(st)); } catch (e) {} }
+  
+    var ov = null, reqId = 0, timer = null, ui = {};
+  
+    function activeNames() {
+      return st.layers.filter(function (l) { return l.on; }).map(function (l) { return l.name; });
+    }
+    function buildUrl(list) {
+      var b = map.getBounds(), sz = map.getSize();
+      var sw = L.CRS.EPSG3857.project(b.getSouthWest()), ne = L.CRS.EPSG3857.project(b.getNorthEast());
+      return WMS + '?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&FORMAT=image%2Fpng&TRANSPARENT=true' +
+        '&LAYERS=' + encodeURIComponent(list.join(',')) + '&STYLES=&CRS=EPSG%3A3857' +
+        '&WIDTH=' + sz.x + '&HEIGHT=' + sz.y +
+        '&BBOX=' + [sw.x, sw.y, ne.x, ne.y].join(',');
+    }
+    function status(t, bad) {
+      if (!ui.status) return;
+      ui.status.textContent = t || '';
+      ui.status.style.color = bad ? '#C0392B' : '#777';
+    }
+  
+    // One image covering the whole view (same as the original OMS map), swapped only after the new one has loaded
+    function refresh() {
+      if (typeof map === 'undefined' || !map) return;
+      var list = activeNames(), id = ++reqId;
+      if (!st.on || !list.length) {
+        if (ov) { map.removeLayer(ov); ov = null; }
+        status(st.on ? T.none : '');
+        return;
+      }
+      var sz = map.getSize();
+      if (!sz.x || !sz.y) return;
+      var nv = L.imageOverlay(buildUrl(list), map.getBounds(),
+                              { pane: 'feederPane', opacity: st.opacity, interactive: false });
+      status(T.loading);
+      nv.once('load', function () {
+        if (id !== reqId) { map.removeLayer(nv); return; }
+        if (ov) map.removeLayer(ov);
+        ov = nv;
+        status('');
+      });
+      nv.once('error', function () {
+        map.removeLayer(nv);
+        if (id === reqId) status(T.fail, true);
+      });
+      nv.addTo(map);
+    }
+    function schedule() { clearTimeout(timer); timer = setTimeout(refresh, 120); }
+  
+    function renderList() {
+      ui.list.innerHTML = '';
+      st.layers.forEach(function (l, i) {
+        var row = document.createElement('div');
+        row.style.cssText = 'display:flex;align-items:center;gap:4px;white-space:nowrap;';
+        var cb = document.createElement('input');
+        cb.type = 'checkbox';
+        cb.checked = l.on;
+        cb.onchange = function () { l.on = cb.checked; save(); refresh(); };
+        var lab = document.createElement('span');
+        lab.textContent = l.title || l.name;
+        lab.title = l.name;
+        lab.style.flex = '1';
+        var x = document.createElement('span');
+        x.textContent = '\u2715';
+        x.title = T.remove;
+        x.style.cssText = 'color:#C0392B;cursor:pointer;padding:0 2px;';
+        x.onclick = function () { st.layers.splice(i, 1); save(); renderList(); refresh(); };
+        row.appendChild(cb); row.appendChild(lab); row.appendChild(x);
+        ui.list.appendChild(row);
+      });
+    }
+  
+    // accepts "pgOMS", "xtpc:pgOMS", or a title plus the code, e.g. "TITLE, xtpc:pgOMS" / "TITLE = pgOMS"
+    function parseEntry(s) {
+      s = String(s || '').trim();
+      if (!s) return null;
+      var m = /[A-Za-z0-9_]+:[A-Za-z0-9_]+/.exec(s) || /pg[A-Za-z0-9_]+/.exec(s) ||
+              (/^[A-Za-z0-9_]+$/.test(s) ? /^[A-Za-z0-9_]+$/.exec(s) : null);
+      if (!m) return null;
+      var t = (s.slice(0, m.index) + ' ' + s.slice(m.index + m[0].length))
+        .replace(/[\s,\uff0c=:\uff1a\u3001]+/g, ' ').trim();
+      return { n: m[0], t: t };
+    }
+  
+    function addLayer(n, title) {
+      var p = parseEntry(n);
+      if (!p) { if (String(n || '').trim()) status(T.badName, true); return; }
+      n = p.n;
+      if (!title) title = p.t;
+      if (n.indexOf(':') < 0) n = 'xtpc:' + n;
+      if (st.layers.some(function (l) { return l.name === n; })) return;
+      st.layers.push({ name: n, title: (title && title !== n) ? title : '', on: true });
+      save(); renderList(); refresh();
+    }
+  
+    function loadCaps() {
+      status(T.loading);
+      fetch(CAPS).then(function (r) {
+        if (!r.ok) throw new Error(r.status);
+        return r.text();
+      }).then(function (xml) {
+        var doc = new DOMParser().parseFromString(xml, 'text/xml');
+        var items = [].map.call(doc.getElementsByTagName('Layer'), function (ly) {
+          var n = null, t = '';
+          for (var c = ly.firstElementChild; c; c = c.nextElementSibling) {
+            if (c.localName === 'Name') n = c.textContent.trim();
+            if (c.localName === 'Title') t = c.textContent.trim();
+          }
+          return n ? { n: n, t: t } : null;
+        }).filter(Boolean);
+        ui.caps.innerHTML = '';
+        ui.caps.style.display = 'block';
+        items.forEach(function (it) {
+          var d = document.createElement('div');
+          d.textContent = it.n + (it.t && it.t !== it.n ? '  ' + it.t : '');
+          d.style.cssText = 'cursor:pointer;padding:1px 2px;white-space:nowrap;';
+          d.onmouseover = function () { d.style.background = '#EAF2F8'; };
+          d.onmouseout = function () { d.style.background = ''; };
+          d.onclick = function () { addLayer(it.n, it.t); };
+          ui.caps.appendChild(d);
+        });
+        status('\u5171 ' + items.length + ' \u500b\uff0c\u9ede\u540d\u7a31\u52a0\u5165');
+      }).catch(function () {
+        status(T.capsFail, true);
+        window.open(CAPS, '_blank');
+      });
+    }
+  
+    var poll = setInterval(function () {
+      if (typeof map === 'undefined' || !map || typeof L === 'undefined') return;
+      clearInterval(poll);
+  
+      // between the base map (200) and markers / routes (400+)
+      var pane = map.createPane('feederPane');
+      pane.style.zIndex = 350;
+      pane.style.pointerEvents = 'none';
+  
+      var Ctl = L.Control.extend({
+        options: { position: 'topright' },
+        onAdd: function () {
+          var box = L.DomUtil.create('div');
+          box.style.cssText = 'background:#fff;border:2px solid rgba(0,0,0,.2);border-radius:4px;padding:4px 8px;' +
+            'font:13px "Microsoft JhengHei",sans-serif;max-width:280px;';
+          box.innerHTML =
+            '<div style="display:flex;align-items:center;gap:6px;font-weight:bold;">' +
+              '<label style="cursor:pointer;"><input type="checkbox" data-k="on" style="vertical-align:-2px;"> ' + T.btn + '</label>' +
+              '<span data-k="more" style="margin-left:auto;cursor:pointer;color:#555;padding:0 4px;">\u25bc</span>' +
+            '</div>' +
+            '<div data-k="body" style="display:none;margin-top:4px;">' +
+              '<div style="display:flex;align-items:center;gap:4px;">' + T.opacity +
+                ' <input type="range" data-k="op" min="0.2" max="1" step="0.05" style="flex:1;"></div>' +
+              '<div data-k="list" style="margin:4px 0;"></div>' +
+              '<div style="display:flex;gap:4px;">' +
+                '<input data-k="name" placeholder="' + T.ph + '" style="flex:1;min-width:0;padding:2px;font-size:12px;">' +
+                '<button type="button" data-k="add" style="font-size:12px;">' + T.add + '</button>' +
+              '</div>' +
+              '<button type="button" data-k="caps" style="font-size:12px;margin-top:4px;">' + T.caps + '</button>' +
+              '<div data-k="capsList" style="display:none;max-height:160px;overflow:auto;border:1px solid #ddd;margin-top:4px;font-size:12px;"></div>' +
+            '</div>' +
+            '<div data-k="status" style="font-size:12px;"></div>';
+  
+          var q = function (k) { return box.querySelector('[data-k="' + k + '"]'); };
+          ui.list = q('list'); ui.status = q('status'); ui.caps = q('capsList');
+          var on = q('on'), more = q('more'), body = q('body'), op = q('op'), name = q('name');
+  
+          on.checked = st.on;
+          on.onchange = function () { st.on = on.checked; save(); refresh(); };
+          function setOpen(v) {
+            st.open = v;
+            body.style.display = v ? 'block' : 'none';
+            more.textContent = v ? '\u25b2' : '\u25bc';
+          }
+          setOpen(!!st.open);
+          more.onclick = function () { setOpen(!st.open); save(); };
+          op.value = st.opacity;
+          op.oninput = function () {
+            st.opacity = parseFloat(op.value);
+            if (ov) ov.setOpacity(st.opacity);
+            save();
+          };
+          q('add').onclick = function () { addLayer(name.value); name.value = ''; };
+          name.onkeydown = function (e) { if (e.key === 'Enter') { addLayer(name.value); name.value = ''; } };
+          q('caps').onclick = loadCaps;
+  
+          L.DomEvent.disableClickPropagation(box);
+          L.DomEvent.disableScrollPropagation(box);
+          L.DomEvent.on(box, 'contextmenu', L.DomEvent.stopPropagation);
+          renderList();
+          return box;
+        }
+      });
+      // Embed feeder settings inside the existing Leaflet layers chooser.
+      var layersControl = map.getContainer().querySelector('.leaflet-control-layers');
+      var layersList = layersControl && layersControl.querySelector('.leaflet-control-layers-list');
+      if (layersList) {
+        var embedded = new Ctl().onAdd(map);
+        embedded.style.cssText = 'border-top:1px solid #ccc;margin-top:7px;padding-top:7px;' +
+          'font:13px "Microsoft JhengHei",sans-serif;max-width:280px;';
+        layersList.appendChild(embedded);
+        // Leaflet 1.4 normally collapses this control on mouseleave.
+        // Prevent checkbox / slider interaction from closing the chooser.
+        L.DomEvent.disableClickPropagation(embedded);
+        L.DomEvent.disableScrollPropagation(embedded);
+      } else {
+        console.warn('找不到電子地圖疊加圖層選單，饋線控制項未掛載');
+      }
+  
+      map.on('moveend resize', schedule);
+      refresh();
+    }, 300);
+  })();
+  </script>
+  <!-- ===== GeoOMS feeder WMS layer end ===== -->
 <!-- ===== Map annotation (text / arrow) start ===== -->
 <script>
   (function () {
