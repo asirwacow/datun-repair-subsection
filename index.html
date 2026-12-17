@@ -6501,34 +6501,7 @@ return matchRecords;
 
 
 function exportDataAccidentExcel(){
-
-    // 讀取事故次數
-    var countBox =
-        document.getElementById(
-            "accidentCountSearch"
-        );
-
-   var count = countBox.value.trim();
-
-var linePatrol = document.getElementById(
-    "linePatrolSearch"
-).value.trim();
-
-if(
-    count === "" &&
-    linePatrol === ""
-){
-    alert("請先輸入事故次數或線巡人員");
-    return;
-}
-
-if(
-    count !== "" &&
-    !/^[1-9]\d*$/.test(count)
-){
-    alert("事故次數必須是正整數");
-    return;
-}
+    // 無須填寫事故次數或線巡人員即可匯出。
 
     // 確認 DATA 已載入
     if(globalCsvDatabase.length === 0){
@@ -6651,10 +6624,7 @@ if(
 
     link.href = url;
 
-    link.download =
-        "DATA_事故次數" +
-        count +
-        "_轄區.xls";
+    link.download = "DATA_事故查詢結果_轄區.xls";
 
     document.body.appendChild(link);
 
