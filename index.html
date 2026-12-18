@@ -6318,6 +6318,18 @@ linePatrolKeyword === ""
 
 
 
+    var activeTpcKeyword = tpcKeyword.length >= 6 ? tpcKeyword : "";
+    var activeDateKeyword = dateKeyword.length >= 4 ? dateKeyword : "";
+    if (![omsKeyword, activeTpcKeyword, typeKeyword, addressKeyword,
+          activeDateKeyword, feederKeyword, customerKeyword, countKeyword,
+          linePatrolKeyword].some(function(v){ return v !== ""; })) {
+        window.dataCombinedResults = [];
+        document.getElementById("csvResultPanel").style.display = "none";
+        document.getElementById("defaultCsvTable").style.display = "";
+        document.getElementById("csvLoadStatus").textContent =
+            "資料總數 " + globalCsvDatabase.length.toLocaleString() + "，搜尋結果 0 筆";
+        return [];
+    }
     var baseRecords =
         globalCsvDatabase.filter(function(item){
 
@@ -6364,10 +6376,10 @@ var date6 =
     y + m + d;
 
 var dateMatch =
-    !dateKeyword ||
-    dateValue.indexOf(dateKeyword) >= 0 ||
-    date8.indexOf(dateKeyword) >= 0 ||
-    date6.indexOf(dateKeyword) >= 0;
+    !activeDateKeyword ||
+    dateValue.indexOf(activeDateKeyword) >= 0 ||
+    date8.indexOf(activeDateKeyword) >= 0 ||
+    date6.indexOf(activeDateKeyword) >= 0;
 
 				
 				var feederValue =
@@ -6390,11 +6402,11 @@ String(
 
             var tpcMatch = true;
 
-if(tpcKeyword){
+if(activeTpcKeyword){
 
     tpcMatch =
     tpcValue.indexOf(
-        tpcKeyword
+        activeTpcKeyword
     ) >= 0;
 
 }
